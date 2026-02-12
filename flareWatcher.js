@@ -13,9 +13,14 @@ async function checkTransactions() {
     const watches = await getAllWatches();
 
     for (let block = lastCheckedBlock + 1; block <= blockNumber; block++) {
-        const blockData = await provider.getBlock(block, true);
+        const blockData = await provider.getBlock(block);
 
-        for (const tx of blockData.transactions) {
+        for (const txHash of blockData.transactions) {
+            const tx = await provider.getTransaction(txHash);
+            if (!tx) continue;
+
+            console.log("TX DATA:", tx);
+
             for (const watch of watches) {
                 if (
                     tx.from?.toLowerCase() === watch.address ||
