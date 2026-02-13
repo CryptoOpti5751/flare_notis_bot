@@ -53,6 +53,7 @@ async function checkTransactions() {
                                 const to = parsed.args.to.toLowerCase();
 
                                 if (from === watch.address || to === watch.address) {
+
                                     const tokenContract = new ethers.Contract(
                                         log.address, 
                                         ERC20_ABI, 
@@ -67,20 +68,20 @@ async function checkTransactions() {
                                         symbol,
                                         amount,
                                         from,
-                                        to
+                                        to,
+                                        contract: log.address.toLowerCase()
                                     });
+                                }
+                            }
+                        } catch (err) {
+                            // Ignore non-ERC20 logs
+                        }
+                    }     
 
-                           
-                                                }
-                                        }
-                                        } catch (err) {
-                                            // Ignore non-ERC20 logs
-                                        }
-                                    }
+                    // ===== Detect Native FLR Transfer =====
+                    if (tx.value && tx.value > 0n) {
+                        const amountFLR = ethers.formatEther(tx.value);
 
-                                    if (tx.value && tx.value > 0n) {
-
-                                     const amountFLR = ethers.formatEther(tx.value);
                                     tokenTransfers.push({
                                         symbol: "FLR",
                                         amount: amountFLR,
@@ -88,33 +89,43 @@ async function checkTransactions() {
                                         to: tx.to?.toLowerCase()
                                     });
                                 }
+                                
+                                 // ===== Only Send If Transfers Exist =====
+                                 if (tokenTransfers.length > 0) {
 
+                                    let message = `🚨 Flare Transaction Alert\n\n`;
+                                    message += `📅 Date: ${new Date().toLocaleDateString()}\n`;
+                                    message += `⏰ Time: ${new Date().toLocaleTimeString()}\n`;
+                                    message += `🔗 Tx: ${tx.hash}\n\n`;
 
-                                    if (tokenTransfers.length > 0) {
+                                    for (const t of tokenTransfers) {
 
-                                            let message = `🚨 Flare Transaction Alert\n\n`;
-                                            message += `📅 Date: ${new Date().toLocaleDateString()}\n`;
-                                            message += `⏰ Time: ${new Date().toLocaleTimeString()}\n`;
-                                            message += `🔗 Tx: ${tx.hash}\n\n`;
+                                        const direction =
+                                            t.to === watch.address ? "Received" : "Sent";
+    
+                                        const counterparty =
+                                            t.to === watch.address ? t.from : t.to;
 
-                                            tokenTransfers.forEach(t => {
+                                        let usdValue = "";
 
-                                                const direction =
-                                                    t.to === watch.address ? "Received" : "Sent";
-                                                
-                                                const counterparty =
-                                                    t.to === watch.address ? t.from : t.to;
+                                        const price = t.symbol === "FLR"
+                                            ? await getPrice(null, true)
+                                            : await getPrice(t.contract);
 
-                                                message += `🪙 ${direction} ${t.amount} ${t.symbol}\n`;
-                                                message += `📍 Counterparty: ${counterparty}\n\n`;
-                                            });
-                                            bot.sendMessage(watch.chatId, message);
+                                        if (price) {
+                                            const value = (parseFloat(t.amount) * price).toFixed(2);
+                                            usdValue = ` (~$${value} USD)`;
                                         }
 
+                                        message += `🪙 ${direction} ${t.amount} ${t.symbol}${usdValue}\n`;
+                                        message += `📍 Counterparty: ${counterparty}\n\n`;
                                     }
 
+                                    bot.sendMessage(watch.chatId, message);
+                                }
 
-                }
+                            }
+                        }
             }
         }
 
