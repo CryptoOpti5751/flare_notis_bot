@@ -16,14 +16,19 @@ let lastCheckedBlock = 0;
 
 async function checkTransactions() {
     const blockNumber = await provider.getBlockNumber();
-    if (!lastCheckedBlock) lastCheckedBlock = blockNumber - 1;
+
+    if (!lastCheckedBlock){
+        lastCheckedBlock = blockNumber - 1;
+    }
 
     const watches = await getAllWatches();
 
     for (let block = lastCheckedBlock + 1; block <= blockNumber; block++) {
+
         const blockData = await provider.getBlock(block);
 
         for (const txHash of blockData.transactions) {
+            
             const tx = await provider.getTransaction(txHash);
             if (!tx) continue;
 
@@ -35,6 +40,8 @@ async function checkTransactions() {
                     tx.to?.toLowerCase() === watch.address
                 ) {
                     const receipt = await provider.getTransactionReceipt(tx.hash);
+                    let tokenTransfers = [];
+
 
                     // Scan logs for ERC-20 transfers
                     for (const log of receipt.logs) {
@@ -49,52 +56,69 @@ async function checkTransactions() {
                                     const tokenContract = new ethers.Contract(
                                         log.address, 
                                         ERC20_ABI, 
-                                        provider);
+                                        provider
+                                    );
 
                                     const symbol = await tokenContract.symbol();
                                     const decimals = await tokenContract.decimals();
-
                                     const amount = ethers.formatUnits(parsed.args.value, decimals);
 
-                                    bot.sendMessage(watch.chatId,
-                            `🪙 Token Transfer Detected!
+                                    tokenTransfers.push({
+                                        symbol,
+                                        amount,
+                                        from,
+                                        to
+                                    });
 
-                            📅 Date: ${new Date().toLocaleDateString()}
-                            ⏰ Time: ${new Date().toLocaleTimeString()}
-                            🔹 Token: ${symbol}
-                            💰 Amount: ${amount}
-                            📤 From: ${from}
-                            📥 To: ${to}
-                            🔗 Tx: ${tx.hash}`
-                                                );
-                                            }
+                           
+                                                }
                                         }
                                         } catch (err) {
                                             // Ignore non-ERC20 logs
                                         }
                                     }
 
-                    const price = await getPrice();
-                    const amountFLR = ethers.formatEther(tx.value);
-                    const usd = (amountFLR * price).toFixed(2);
+                                    if (tx.value && tx.value > 0n) {
 
-                    bot.sendMessage(watch.chatId,
-`🚨 Flare Transaction Alert!
+                                     const amountFLR = ethers.formatEther(tx.value);
+                                    tokenTransfers.push({
+                                        symbol: "FLR",
+                                        amount: amountFLR,
+                                        from: tx.from.toLowerCase(),
+                                        to: tx.to?.toLowerCase()
+                                    });
+                                }
 
-📅 Date: ${new Date().toLocaleDateString()}
-⏰ Time: ${new Date().toLocaleTimeString()}
-💰 Amount: ${amountFLR} FLR
-💵 Est USD: $${usd}
-📤 From: ${tx.from}
-📥 To: ${tx.to}
-🔗 Hash: ${tx.hash}`
-                    );
+
+                                    if (tokenTransfers.length > 0) {
+
+                                            let message = `🚨 Flare Transaction Alert\n\n`;
+                                            message += `📅 Date: ${new Date().toLocaleDateString()}\n`;
+                                            message += `⏰ Time: ${new Date().toLocaleTimeString()}\n`;
+                                            message += `🔗 Tx: ${tx.hash}\n\n`;
+
+                                            tokenTransfers.forEach(t => {
+
+                                                const direction =
+                                                    t.to === watch.address ? "Received" : "Sent";
+                                                
+                                                const counterparty =
+                                                    t.to === watch.address ? t.from : t.to;
+
+                                                message += `🪙 ${direction} ${t.amount} ${t.symbol}\n`;
+                                                message += `📍 Counterparty: ${counterparty}\n\n`;
+                                            });
+                                            bot.sendMessage(watch.chatId, message);
+                                        }
+
+                                    }
+
+
                 }
             }
         }
-    }
 
-    lastCheckedBlock = blockNumber;
+        lastCheckedBlock = blockNumber;
 }
 
 setInterval(checkTransactions, 30_000);
