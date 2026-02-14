@@ -102,9 +102,20 @@ async function checkTransactions() {
 
                                         const direction =
                                             t.to === watch.address ? "Received" : "Sent";
-    
-                                        const sendAddress = t.from;
-                                        const receiveAddress = t.to;
+
+                                        const watchedDisplay = watch.nickname
+                                            ? `${watch.nickname} (${watch.address})`
+                                            : watch.address;
+
+                                        const sendDisplay =
+                                            t.from === watch.address
+                                                ? watchedDisplay
+                                                : t.from;
+
+                                        const receiveDisplay =
+                                            t.to === watch.address
+                                                ? watchedDisplay
+                                                : t.to;
 
                                         let usdValue = "";
 
@@ -118,8 +129,8 @@ async function checkTransactions() {
                                         }
 
                                         message += `🪙 ${direction} ${t.amount} ${t.symbol}${usdValue}\n`;
-                                        message += `📤 Send Address: ${sendAddress}\n`;
-                                        message += `📥 Receive Address: ${receiveAddress}\n\n`;
+                                        message += `📤 Send Address: ${sendDisplay}\n`;
+                                        message += `📥 Receive Address: ${receiveDisplay}\n\n`;
                                     }
 
                                     bot.sendMessage(watch.chatId, message);

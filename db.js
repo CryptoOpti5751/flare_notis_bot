@@ -6,14 +6,18 @@ db.serialize(() => {
         CREATE TABLE IF NOT EXISTS watchers (
             chatId TEXT,
             address TEXT,
+            nickname TEXT,
             UNIQUE(chatId, address)
         )
     `);
+
 });
 
-
-function addWatch(chatId, address) {
-    db.run("INSERT OR IGNORE INTO watchers VALUES (?, ?)", [chatId, address]);
+function addWatch(chatId, address, nickname = null) {
+    db.run(
+        "INSERT OR IGNORE INTO watchers (chatId, address, nickname) VALUES (?, ?, ?)",
+        [chatId, address, nickname]
+    );
 }
 
 function removeWatch(chatId, address) {
@@ -22,9 +26,13 @@ function removeWatch(chatId, address) {
 
 function listWatches(chatId) {
     return new Promise(resolve => {
-        db.all("SELECT address FROM watchers WHERE chatId=?", [chatId], (err, rows) => {
-            resolve(rows.map(r => r.address));
-        });
+        db.all(
+            "SELECT address, nickname FROM watchers WHERE chatId=?",
+            [chatId],
+            (err, rows) => {
+                resolve(rows);
+            }
+        );
     });
 }
 
