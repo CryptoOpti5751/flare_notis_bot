@@ -103,8 +103,8 @@ async function checkTransactions() {
                                         const direction =
                                             t.to === watch.address ? "Received" : "Sent";
     
-                                        const counterparty =
-                                            t.to === watch.address ? t.from : t.to;
+                                        const sendAddress = t.from;
+                                        const receiveAddress = t.to;
 
                                         let usdValue = "";
 
@@ -118,7 +118,8 @@ async function checkTransactions() {
                                         }
 
                                         message += `🪙 ${direction} ${t.amount} ${t.symbol}${usdValue}\n`;
-                                        message += `📍 Counterparty: ${counterparty}\n\n`;
+                                        message += `📤 Send Address: ${sendAddress}\n`;
+                                        message += `📥 Receive Address: ${receiveAddress}\n\n`;
                                     }
 
                                     bot.sendMessage(watch.chatId, message);
