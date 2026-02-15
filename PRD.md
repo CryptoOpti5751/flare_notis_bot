@@ -1,4 +1,4 @@
-# PRODUCT REQUIREMENTS DOCUMENT - Flare Blockchain Telegram Notifications Bot
+# Flare Blockchain Telegram Notifications Bot - Project Requirements Document
 
 ## 1) Purpose & Vision
 
@@ -23,7 +23,7 @@ Provide users with real-time notifications of transactions involving a Flare wal
 
 - /list → list watched addresses
 
-/- help → usage instructions
+- /- help → usage instructions
 
 **Notifications**
 
