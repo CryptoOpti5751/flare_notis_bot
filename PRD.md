@@ -1,12 +1,12 @@
-# Flare Blockchain Telegram Notifications Bot - Project Requirements Document
+# Flare Transaction Alerts Telegram Bot - Project Requirements Document
 
 ## 1) Purpose & Vision
 
-Provide users with real-time notifications of transactions involving a Flare wallet address they choose to watch. Notifications show key details clearly and immediately in Telegram.
+Provide users with real-time notifications of transactions involving a Flare blockchain wallet address they choose to watch. Notifications show key details clearly and immediately in Telegram.
 
 ## 2) Target Users
 
-- Flare network users both technical and non-technical
+- Flare blockchain users both technical and non-technical
 
 - Bifrost wallet users (as Bifrost has no notification system, these users can particularly benefit from this bot)
 
