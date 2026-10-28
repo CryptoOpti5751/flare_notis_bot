@@ -11,6 +11,14 @@ db.serialize(() => {
         )
     `);
 
+    db.run(`
+        CREATE TABLE IF NOT EXISTS notified_transactions (
+            chatId TEXT,
+            txHash TEXT,
+            notifiedAt INTEGER,
+            UNIQUE(chatId, txHash)
+        )
+    `);
 });
 
 function addWatch(chatId, address, nickname = null) {
@@ -42,4 +50,27 @@ function getAllWatches() {
     });
 }
 
-module.exports = { addWatch, removeWatch, listWatches, getAllWatches };
+/** Returns true when this chat has not been notified for this tx yet. */
+function claimNotification(chatId, txHash) {
+    return new Promise((resolve, reject) => {
+        db.run(
+            "INSERT OR IGNORE INTO notified_transactions (chatId, txHash, notifiedAt) VALUES (?, ?, ?)",
+            [String(chatId), txHash.toLowerCase(), Date.now()],
+            function onInsert(err) {
+                if (err) {
+                    reject(err);
+                    return;
+                }
+                resolve(this.changes === 1);
+            }
+        );
+    });
+}
+
+module.exports = {
+    addWatch,
+    removeWatch,
+    listWatches,
+    getAllWatches,
+    claimNotification,
+};
