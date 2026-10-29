@@ -1,6 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "network": "flare-mainnet",
+  "notes": "Lowercase addresses. Sources: official docs, SparkDEX/Enosys/Kinetic docs, Spectra dev docs, Flamix GitBook, flareoracle.io (July 2026 verification).",
   "contracts": {
     "0x4a1e5a90e9943467fad1acea1e7f0e5e88472a1e": {
       "name": "SparkDEX UniswapV2Router02",
@@ -18,7 +19,7 @@
       "roles": ["swap"]
     },
     "0xee5ff5bc5f852764b5584d92a4d592a53dc527da": {
-      "name": "SparkDEX NonfungiblePositionManager",
+      "name": "SparkDEX V3 NonfungiblePositionManager",
       "protocol": "SparkDEX",
       "roles": ["add_liquidity", "remove_liquidity", "fee_claim"]
     },
@@ -41,6 +42,224 @@
       "name": "SparkDEX V3 Factory",
       "protocol": "SparkDEX",
       "roles": ["pool"]
+    },
+
+    "0xe3a1b355ca63abcbc9589334b5e609583c7baa06": {
+      "name": "BlazeSwap Router",
+      "protocol": "BlazeSwap",
+      "roles": ["swap", "add_liquidity", "remove_liquidity"]
+    },
+    "0x440602f459d7dd500a74528003e6a20a46d6e2a6": {
+      "name": "BlazeSwap Factory",
+      "protocol": "BlazeSwap",
+      "roles": ["pool"]
+    },
+    "0xda505ce0c50c645b60ecc127f0214a4e0c7fac10": {
+      "name": "BlazeSwap Fee Helper (Burst)",
+      "protocol": "BlazeSwap",
+      "roles": ["swap"]
+    },
+
+    "0x088eecb467b3968da36c71f05023a1d3133b2b83": {
+      "name": "Enosys DEX V2 Router",
+      "protocol": "Enosys",
+      "roles": ["swap", "add_liquidity", "remove_liquidity"]
+    },
+    "0x28b70f6ed97429e40fe9a9cd3eb8e86bcba11dd4": {
+      "name": "Enosys DEX V2 Factory",
+      "protocol": "Enosys",
+      "roles": ["pool"]
+    },
+    "0x5fd34090e9b195d8482ad3cc63db078534f1b113": {
+      "name": "Enosys DEX V3 SwapRouter",
+      "protocol": "Enosys",
+      "roles": ["swap"]
+    },
+    "0xd9770b1c7a6ccd33c75b5bcb1c0078f46be46657": {
+      "name": "Enosys DEX V3 NonfungiblePositionManager",
+      "protocol": "Enosys",
+      "roles": ["add_liquidity", "remove_liquidity", "fee_claim"]
+    },
+    "0x17aa157ac8c54034381b840cb8f6bf7fc355f0de": {
+      "name": "Enosys DEX V3 Factory",
+      "protocol": "Enosys",
+      "roles": ["pool"]
+    },
+
+    "0x19831cfb53a0dbead9866c43557c1d48dff76567": {
+      "name": "Cyclo cysFLR vault",
+      "protocol": "cyclo.finance",
+      "roles": ["leverage"]
+    },
+    "0xd8bf1d2720e9ffd01a2f9a2efc3e101a05b852b4": {
+      "name": "Cyclo cyWETH vault",
+      "protocol": "cyclo.finance",
+      "roles": ["leverage"]
+    },
+    "0xf23595ede14b54817397b1dab899ba061bdce7b5": {
+      "name": "Cyclo cyFXRP (FTSO)",
+      "protocol": "cyclo.finance",
+      "roles": ["leverage"]
+    },
+    "0xd387fc43e19a63036d8fced559e81f5ddef7ef09": {
+      "name": "Cyclo cysFLR receipt",
+      "protocol": "cyclo.finance",
+      "roles": ["leverage"]
+    },
+    "0xbe2615a0fcb54a49a1eb472be30d992599fe0968": {
+      "name": "Cyclo cyWETH receipt",
+      "protocol": "cyclo.finance",
+      "roles": ["leverage"]
+    },
+    "0xc46600cebd84ed2fe60ec525df13e341d24642f2": {
+      "name": "Cyclo cyFXRP receipt",
+      "protocol": "cyclo.finance",
+      "roles": ["leverage"]
+    },
+    "0xcee8cd002f151a536394e564b84076c41bbbcd4d": {
+      "name": "Cyclo order book",
+      "protocol": "cyclo.finance",
+      "roles": ["leverage"]
+    },
+
+    "0x8041680fb73e1fe5f851e76233dcdfa0f2d2d7c8": {
+      "name": "Kinetic Unitroller",
+      "protocol": "kinetic.market",
+      "roles": ["lend"]
+    },
+    "0xec7e541375d70c37262f619162502db9131d6db5": {
+      "name": "Kinetic Comptroller",
+      "protocol": "kinetic.market",
+      "roles": ["lend"]
+    },
+    "0x15f69897e6aebe0463401345543c26d1fd994abb": {
+      "name": "Kinetic ISO Unitroller (FXRP market)",
+      "protocol": "kinetic.market",
+      "roles": ["lend"]
+    },
+    "0x291487bec339c2fe5d83dd45f0a15efc9ac45656": {
+      "name": "Kinetic ksFLR market",
+      "protocol": "kinetic.market",
+      "roles": ["lend"]
+    },
+    "0xdeebebe05bda7e8c1740873abf715f16164c29b8": {
+      "name": "Kinetic kUSDC.e market",
+      "protocol": "kinetic.market",
+      "roles": ["lend"]
+    },
+    "0xb84f771305d10607dd086b2f89712c0ced379407": {
+      "name": "Kinetic kFLR market",
+      "protocol": "kinetic.market",
+      "roles": ["lend"]
+    },
+    "0x76809abd690b77488ffb5277e0a8300a7e77b779": {
+      "name": "Kinetic kUSDT0 market",
+      "protocol": "kinetic.market",
+      "roles": ["lend"]
+    },
+    "0xd1b7a5efa9bd88f291f7a4563a8f6185c0249cb3": {
+      "name": "Kinetic ISO FXRP market",
+      "protocol": "kinetic.market",
+      "roles": ["lend"]
+    },
+
+    "0x8a92294ffcfe469a3df4a85c76a0b0d2b3292119": {
+      "name": "Spectra Router",
+      "protocol": "spectra.finance",
+      "roles": ["yield"]
+    },
+    "0x03e2ec137c6ab82978d52edb7b504ad2deb13f96": {
+      "name": "Spectra Router (Yield Hub)",
+      "protocol": "spectra.finance",
+      "roles": ["yield"]
+    },
+    "0x64fcc3a02eeeba05ef701b7eed066c6ebd5d4e51": {
+      "name": "Spectra Factory",
+      "protocol": "spectra.finance",
+      "roles": ["yield"]
+    },
+    "0x248f43b622ce2f35a14db3fc528284730b619cd5": {
+      "name": "Spectra Registry",
+      "protocol": "spectra.finance",
+      "roles": ["yield"]
+    },
+    "0xb9003d5bed06afd570139d21c64817298dd47ec1": {
+      "name": "Spectra sFLR wrapper",
+      "protocol": "spectra.finance",
+      "roles": ["yield"]
+    },
+
+    "0x4c18ff3c89632c3dd62e796c0afa5c07c4c1b2b3": {
+      "name": "Firelight stXRP vault (ERC-4626)",
+      "protocol": "firelight.finance",
+      "roles": ["vault"]
+    },
+
+    "0x5a32d0347f01e0f7c27cc6330b4697bbce1efd55": {
+      "name": "Flamix Registry",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0x9a60488ffada402e7e8ccae2fb3b72c792bdfe8d": {
+      "name": "Flamix TradingFloor",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0x9106d70e4fd52eb2b47f0c8650f54632da4e636b": {
+      "name": "Flamix OrderBook",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0x3219ce2aa2fb0ffb6e729e1b6d7b79cc889cb534": {
+      "name": "Flamix TradersPortal",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0x2a60d51cc2e768361b27b149ec0362bf8b415ad2": {
+      "name": "Flamix Triggers",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0x084472e0e000ee6945b8e768a215d84671ae776f": {
+      "name": "Flamix Engine Chip Minter",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0x0fe9cd465a7e7250489a64e099632560bce445db": {
+      "name": "Flamix sFLR LexPool",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0x93e9b41f3906472cc83bb9bb826648d20a94b929": {
+      "name": "Flamix WFLR LexPool",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0xb9656529c75563ab158be4b1d2c71f4e6ac4925e": {
+      "name": "Flamix USDT0 LexPool",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0xe69baac97591ab53efee4903000a8995ed246a97": {
+      "name": "Flamix stXRP LexPool",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+    "0xe9a1b26c8a36bac235a608d2f1f248ab65a23525": {
+      "name": "Flamix FXRP LexPool",
+      "protocol": "flamix.trade",
+      "roles": ["perps"]
+    },
+
+    "0x79bc03d5cfa057fa805f3eed30b8b3b2ae8a3f81": {
+      "name": "Digital Dynamix DYNMX token",
+      "protocol": "Digital Dynamix",
+      "roles": ["token"]
+    },
+    "0x1d1de0750b8cd27a42547d44f56b6fbe0dd68edb": {
+      "name": "Digital Dynamix mint / payment hub",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
     }
   }
 }
