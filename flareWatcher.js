@@ -3,6 +3,7 @@ const { ethers } = require("ethers");
 const { getAllWatches, claimNotification } = require("./db");
 const bot = require("./bot");
 const getPrice = require("./price");
+const { describeTransaction } = require("./txDescribe");
 
 const ERC20_ABI = [
   "event Transfer(address indexed from, address indexed to, uint256 value)",
@@ -111,7 +112,19 @@ async function checkTransactions() {
             continue;
           }
 
+          const activity = describeTransaction({
+            tx,
+            receipt,
+            watchAddress: watch.address,
+            tokenTransfers,
+          });
+
           let message = `🚨 Flare Transaction Alert\n\n`;
+          message += `📋 Activity: ${activity.summary}`;
+          if (activity.detail) {
+            message += `\n   ${activity.detail}`;
+          }
+          message += `\n\n`;
           message += `📅 Date: ${new Date().toLocaleDateString()}\n`;
           message += `⏰ Time: ${new Date().toLocaleTimeString()}\n`;
           message += `🔗 Tx: ${tx.hash}\n\n`;
