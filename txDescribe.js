@@ -222,14 +222,22 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   const flareTarget = lookupFlareContract(tx.to);
 
   if (flags.nftMintToWatch) {
+    let detail =
+      flags.nftTransferCount > 1
+        ? `${flags.nftTransferCount} NFT transfers in tx`
+        : undefined;
+    if (
+      flareTarget?.name &&
+      flareTarget.protocol === "Digital Dynamix" &&
+      flareTarget.roles?.includes("nft_mint")
+    ) {
+      detail = detail ? `${flareTarget.name} — ${detail}` : flareTarget.name;
+    }
     return finalizeDescription(
       {
         category: "nft_mint",
         summary: "NFT mint",
-        detail:
-          flags.nftTransferCount > 1
-            ? `${flags.nftTransferCount} NFT transfers in tx`
-            : undefined,
+        detail,
       },
       flareTarget
     );

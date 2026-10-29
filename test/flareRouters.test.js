@@ -28,9 +28,17 @@ for (const name of REQUIRED_PROTOCOLS) {
   assert.ok(byProtocol.get(name) >= 1, `no contracts for ${name}`);
 }
 
+const ddCount = byProtocol.get("Digital Dynamix");
+assert.ok(ddCount >= 16, `expected Digital Dynamix NFT registry entries, got ${ddCount}`);
+
 assert.ok(
   lookupFlareContract("0xe3A1b355ca63abCBC9589334B5e609583C7BAa06"),
   "BlazeSwap router lookup failed"
+);
+
+assert.strictEqual(
+  lookupFlareContract("0x323FD098921AcC708415e86f39473d59aAc8bfd8")?.name,
+  "Bullnamix (base)"
 );
 
 {
