@@ -260,6 +260,76 @@
       "name": "Digital Dynamix mint / payment hub",
       "protocol": "Digital Dynamix",
       "roles": ["nft_mint"]
+    },
+    "0x323fd098921acc708415e86f39473d59aac8bfd8": {
+      "name": "Bullnamix (base)",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0xe781099de70993617cf349af6e353e41f7a2707c": {
+      "name": "Bullnamix traits",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0x5f4283cf126a4dcce16b66854cc9a713893c0000": {
+      "name": "Smuggler Chimps (base)",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0x0807f20a62ddbc4816bffaf4e53bbf9f2d688abb": {
+      "name": "Smuggler Chimps traits",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0x8331f679c7a27a0353acf01772ce8365663e4c76": {
+      "name": "Yoru (base)",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0xe9da23f488fcbca8202327aa6a85b31dedf343a3": {
+      "name": "Yoru traits",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0x4bd69840f1931b02f5f9fb1b259bae87ccb9500e": {
+      "name": "Freaks (base)",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0x620d2c0756bac180f50375dfd1bff536334df08b": {
+      "name": "Freaks traits",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0xcf1cf2f885a3a67b621dcdad89d65d3eb63d3bdb": {
+      "name": "Spider Mutants (base)",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0xe42944fe5fee77292cf852871052efd7abd712aa": {
+      "name": "Spider Mutant traits",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0xfda9dccded9970e4a0518cc4acce76d5346bcbbd": {
+      "name": "Azzerpardi's Pizza",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0xd1ef6460d9d06a4ce74d9800b1bc11ade822b349": {
+      "name": "Block Bonez (base)",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0x94aa172076a59baa1b5d63ae4dbf722f74e45e57": {
+      "name": "Block Bonez traits",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0xc9ebc32cc8ab97990b81d7d6618bc0fa40a782e3": {
+      "name": "Block Bonez trait crates",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
     }
   }
 }
