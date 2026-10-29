@@ -53,6 +53,7 @@ console.log("debugTx tests");
   });
 
   assert.ok(msg.includes("SparkDEX V3 SwapRouter"));
+  assert.ok(msg.includes("Primary protocol"));
   assert.ok(msg.includes("Category: swap"));
 }
 

@@ -134,6 +134,35 @@ console.log("txDescribe tests");
   assert.strictEqual(result.category, "add_liquidity");
 }
 
+{
+  const hub = "0x1d1de0750b8cd27a42547d44f56b6fbe0dd68edb";
+  const bullnamix = "0x323fd098921acc708415e86f39473d59aac8bfd8";
+  const erc721Topic =
+    "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  const tx = fakeTx({ to: hub });
+  const receipt = fakeReceipt([
+    {
+      topics: [
+        erc721Topic,
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "0x0000000000000000000000000000000000000000000000000000000000000042",
+      ],
+      data: "0x",
+      address: bullnamix,
+    },
+  ]);
+  const result = describeTransaction({
+    tx,
+    receipt,
+    watchAddress: WATCH,
+    tokenTransfers: [],
+  });
+  assert.strictEqual(result.category, "nft_mint");
+  assert.strictEqual(result.protocol, "Digital Dynamix");
+  assert.ok(result.detail.includes("Bullnamix"));
+}
+
 assert.strictEqual(getSelector(fakeTx({ data: "0x414bf389" + "00" })), "0x414bf389");
 
 console.log("All txDescribe tests passed.");
