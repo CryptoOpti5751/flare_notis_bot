@@ -1,6 +1,6 @@
 const { getProvider } = require("./chain");
 const { collectTokenTransfers } = require("./txParse");
-const { describeTransaction, getSelector, lookupFlareContract } = require("./txDescribe");
+const { describeTransaction, getSelector, resolveFlareContext } = require("./txDescribe");
 const { listWatches } = require("./db");
 
 function isTxHash(value) {
@@ -36,6 +36,8 @@ function formatDebugMessage({
   tokenTransfers,
   activity,
   flareTarget,
+  logMatches,
+  nftCollection,
 }) {
   const selector = getSelector(tx);
   const lines = [];
@@ -55,8 +57,24 @@ function formatDebugMessage({
 
   if (flareTarget) {
     lines.push(
-      `🏷 Protocol target: ${flareTarget.name} (${flareTarget.protocol})`
+      `🏷 Primary protocol: ${flareTarget.name} (${flareTarget.protocol})`
     );
+  }
+
+  if (nftCollection && nftCollection.address !== flareTarget?.address) {
+    lines.push(
+      `🖼 NFT collection (log): ${nftCollection.name} (${nftCollection.protocol})`
+    );
+  }
+
+  if (logMatches?.length) {
+    lines.push(`📜 Registry matches in logs/transfers (${logMatches.length}):`);
+    for (const match of logMatches.slice(0, 6)) {
+      lines.push(`   • ${match.name} (${match.protocol})`);
+    }
+    if (logMatches.length > 6) {
+      lines.push(`   … +${logMatches.length - 6} more`);
+    }
   }
 
   lines.push("");
@@ -132,7 +150,12 @@ async function debugTransaction(txHash, options = {}) {
     tokenTransfers,
   });
 
-  const flareTarget = lookupFlareContract(tx.to);
+  const { flareTarget, logMatches, nftCollection } = resolveFlareContext({
+    tx,
+    receipt,
+    tokenTransfers,
+    watchAddress,
+  });
 
   return formatDebugMessage({
     tx,
@@ -141,6 +164,8 @@ async function debugTransaction(txHash, options = {}) {
     tokenTransfers,
     activity,
     flareTarget,
+    logMatches,
+    nftCollection,
   });
 }
 

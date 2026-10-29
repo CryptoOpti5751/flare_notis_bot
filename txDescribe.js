@@ -70,6 +70,117 @@ function lookupFlareContract(address) {
   return flareContractMap.get(address.toLowerCase()) || null;
 }
 
+const ROLE_RANK = {
+  perps: 10,
+  yield: 11,
+  leverage: 12,
+  lend: 13,
+  vault: 14,
+  nft_mint: 15,
+  swap: 20,
+  add_liquidity: 21,
+  remove_liquidity: 22,
+  fee_claim: 23,
+  pool: 50,
+  token: 100,
+};
+
+function scoreFlareMeta(meta) {
+  if (!meta) return Number.MAX_SAFE_INTEGER;
+  let score = Number.MAX_SAFE_INTEGER;
+  for (const role of meta.roles || []) {
+    score = Math.min(score, ROLE_RANK[role] ?? 40);
+  }
+  const name = (meta.name || "").toLowerCase();
+  if (name.includes("payment hub")) score += 3;
+  if (name.includes("dynmx token")) score += 5;
+  return score;
+}
+
+function collectRegistryLogMatches(receipt, tokenTransfers) {
+  const addresses = new Set();
+  for (const log of receipt?.logs || []) {
+    if (log.address) addresses.add(log.address.toLowerCase());
+  }
+  for (const t of tokenTransfers || []) {
+    if (t.contract) addresses.add(t.contract.toLowerCase());
+  }
+
+  const matches = [];
+  for (const address of addresses) {
+    const meta = lookupFlareContract(address);
+    if (meta) {
+      matches.push({ address, ...meta });
+    }
+  }
+
+  matches.sort(
+    (a, b) => scoreFlareMeta(a) - scoreFlareMeta(b) || a.name.localeCompare(b.name)
+  );
+  return matches;
+}
+
+function pickBestFlareTarget(tx, txTarget, logMatches) {
+  let best = null;
+  let bestScore = Number.MAX_SAFE_INTEGER;
+
+  if (txTarget) {
+    best = { address: normalizeAddress(tx.to), ...txTarget };
+    bestScore = scoreFlareMeta(txTarget);
+  }
+
+  for (const match of logMatches) {
+    const score = scoreFlareMeta(match);
+    if (!best || score < bestScore) {
+      best = match;
+      bestScore = score;
+    }
+  }
+
+  return best;
+}
+
+/** NFT collection contract that minted to the watched wallet (from receipt logs). */
+function findNftMintCollectionMeta(receipt, watchAddress) {
+  const watch = normalizeAddress(watchAddress);
+  for (const log of receipt?.logs || []) {
+    try {
+      const nft = erc721Iface.parseLog(log);
+      if (nft?.name !== "Transfer") continue;
+      const from = normalizeAddress(nft.args.from);
+      const to = normalizeAddress(nft.args.to);
+      if (from !== ZERO_ADDRESS || to !== watch) continue;
+      const meta = lookupFlareContract(log.address);
+      if (meta) return { address: log.address.toLowerCase(), ...meta };
+    } catch {
+      /* not ERC-721 Transfer */
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolve protocol metadata from tx.to and receipt log emitters.
+ * @returns {{ flareTarget: object|null, logMatches: object[], nftCollection: object|null }}
+ */
+function resolveFlareContext({ tx, receipt, tokenTransfers, watchAddress }) {
+  const txTarget = lookupFlareContract(tx.to);
+  const logMatches = collectRegistryLogMatches(receipt, tokenTransfers);
+  const nftCollection = findNftMintCollectionMeta(receipt, watchAddress);
+  const flareTarget = pickBestFlareTarget(tx, txTarget, logMatches);
+
+  return { flareTarget, logMatches, nftCollection };
+}
+
+function nftCollectionDetail(nftCollection, flags) {
+  if (!nftCollection?.name) return undefined;
+  let detail = nftCollection.name;
+  if (flags.nftTransferCount > 1) {
+    detail += ` — ${flags.nftTransferCount} NFT transfers in tx`;
+  }
+  return detail;
+}
+
 function withProtocol(base, flareTarget) {
   if (!flareTarget?.protocol) return base;
   return {
@@ -219,20 +330,20 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   const { sent, received } = netTokenFlows(tokenTransfers, watch);
   const selector = getSelector(tx);
   const selectorLabel = selector ? METHOD_SELECTORS[selector] : null;
-  const flareTarget = lookupFlareContract(tx.to);
+  const { flareTarget, nftCollection } = resolveFlareContext({
+    tx,
+    receipt,
+    tokenTransfers,
+    watchAddress: watch,
+  });
 
   if (flags.nftMintToWatch) {
-    let detail =
-      flags.nftTransferCount > 1
-        ? `${flags.nftTransferCount} NFT transfers in tx`
-        : undefined;
-    if (
-      flareTarget?.name &&
-      flareTarget.protocol === "Digital Dynamix" &&
-      flareTarget.roles?.includes("nft_mint")
-    ) {
-      detail = detail ? `${flareTarget.name} — ${detail}` : flareTarget.name;
-    }
+    const detail =
+      nftCollectionDetail(nftCollection, flags) ||
+      nftCollectionDetail(
+        flareTarget?.roles?.includes("nft_mint") ? flareTarget : null,
+        flags
+      );
     return finalizeDescription(
       {
         category: "nft_mint",
@@ -354,6 +465,9 @@ module.exports = {
   METHOD_SELECTORS,
   getSelector,
   lookupFlareContract,
+  resolveFlareContext,
+  collectRegistryLogMatches,
+  findNftMintCollectionMeta,
   finalizeDescription,
   flareContractMap,
 };
