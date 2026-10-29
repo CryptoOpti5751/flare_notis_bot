@@ -1,0 +1,153 @@
+const { getProvider } = require("./chain");
+const { collectTokenTransfers } = require("./txParse");
+const { describeTransaction, getSelector, lookupFlareContract } = require("./txDescribe");
+const { listWatches } = require("./db");
+
+function isTxHash(value) {
+  return /^0x[a-fA-F0-9]{64}$/.test(value);
+}
+
+function isAddress(value) {
+  return /^0x[a-fA-F0-9]{40}$/.test(value);
+}
+
+function resolveWatchAddress(tx, explicitWatch, watches) {
+  if (explicitWatch) {
+    return explicitWatch.toLowerCase();
+  }
+
+  const from = tx.from?.toLowerCase();
+  const to = tx.to?.toLowerCase();
+
+  for (const watch of watches) {
+    const addr = watch.address.toLowerCase();
+    if (addr === from || addr === to) {
+      return addr;
+    }
+  }
+
+  return from;
+}
+
+function formatDebugMessage({
+  tx,
+  receipt,
+  watchAddress,
+  tokenTransfers,
+  activity,
+  flareTarget,
+}) {
+  const selector = getSelector(tx);
+  const lines = [];
+
+  lines.push("🔍 Transaction debug");
+  lines.push("");
+  lines.push(`🔗 Hash: ${tx.hash}`);
+  lines.push(`👤 Watch context: ${watchAddress}`);
+  lines.push(`📦 Block: ${receipt.blockNumber}`);
+  lines.push(`✅ Status: ${receipt.status === 1 ? "success" : "failed"}`);
+  lines.push(`📤 From: ${tx.from}`);
+  lines.push(`📥 To: ${tx.to || "(contract creation)"}`);
+
+  if (selector) {
+    lines.push(`🧩 Selector: ${selector}`);
+  }
+
+  if (flareTarget) {
+    lines.push(
+      `🏷 Protocol target: ${flareTarget.name} (${flareTarget.protocol})`
+    );
+  }
+
+  lines.push("");
+  lines.push(`📋 Activity: ${activity.summary}`);
+  lines.push(`   Category: ${activity.category}`);
+  if (activity.protocol) {
+    lines.push(`   Protocol: ${activity.protocol}`);
+  }
+  if (activity.detail) {
+    lines.push(`   Detail: ${activity.detail}`);
+  }
+
+  lines.push("");
+  if (!tokenTransfers.length) {
+    lines.push("🪙 Token movements: none matched for watch address");
+  } else {
+    lines.push("🪙 Token movements:");
+    for (const t of tokenTransfers) {
+      const direction = t.to === watchAddress ? "Received" : "Sent";
+      lines.push(`   • ${direction} ${t.amount} ${t.symbol}`);
+      lines.push(`     ${t.from} → ${t.to}`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+/**
+ * @param {string} txHash
+ * @param {object} options
+ * @param {string} [options.watchAddress]
+ * @param {number|string} [options.chatId] when set, prefer this user's watched addresses
+ */
+async function debugTransaction(txHash, options = {}) {
+  const hash = txHash.toLowerCase();
+  if (!isTxHash(hash)) {
+    throw new Error("Invalid transaction hash (expected 0x + 64 hex chars).");
+  }
+
+  const provider = getProvider();
+  const tx = await provider.getTransaction(hash);
+  if (!tx) {
+    throw new Error("Transaction not found on Flare RPC.");
+  }
+
+  const receipt = await provider.getTransactionReceipt(hash);
+  if (!receipt) {
+    throw new Error("Transaction receipt not found (tx may be pending).");
+  }
+
+  let watches = [];
+  if (options.chatId != null) {
+    watches = await listWatches(options.chatId);
+  }
+
+  let explicitWatch = options.watchAddress?.toLowerCase();
+  if (explicitWatch && !isAddress(explicitWatch)) {
+    throw new Error("Invalid watch address.");
+  }
+
+  const watchAddress = resolveWatchAddress(tx, explicitWatch, watches);
+  const tokenTransfers = await collectTokenTransfers(
+    provider,
+    tx,
+    receipt,
+    watchAddress
+  );
+
+  const activity = describeTransaction({
+    tx,
+    receipt,
+    watchAddress,
+    tokenTransfers,
+  });
+
+  const flareTarget = lookupFlareContract(tx.to);
+
+  return formatDebugMessage({
+    tx,
+    receipt,
+    watchAddress,
+    tokenTransfers,
+    activity,
+    flareTarget,
+  });
+}
+
+module.exports = {
+  debugTransaction,
+  formatDebugMessage,
+  resolveWatchAddress,
+  isTxHash,
+  isAddress,
+};

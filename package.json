@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node test/duplicate-alerts.test.js && node test/price.test.js && node test/txDescribe.test.js"
+    "test": "node test/duplicate-alerts.test.js && node test/price.test.js && node test/txDescribe.test.js && node test/debugTx.test.js"
   },
   "repository": {
     "type": "git",

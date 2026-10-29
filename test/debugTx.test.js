@@ -1,0 +1,62 @@
+const assert = require("assert");
+const {
+  formatDebugMessage,
+  resolveWatchAddress,
+  isTxHash,
+} = require("../debugTx");
+const { lookupFlareContract } = require("../txDescribe");
+
+console.log("debugTx tests");
+
+{
+  const tx = {
+    from: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    to: "0x8a1e35f5c98c4e85b36b7b253222eee17773b2781",
+    hash: "0x" + "a".repeat(64),
+  };
+  const watch = resolveWatchAddress(tx, null, [
+    { address: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+    { address: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+  ]);
+  assert.strictEqual(watch, tx.from);
+}
+
+{
+  const tx = {
+    from: "0xcccccccccccccccccccccccccccccccccccccccc",
+    to: "0xdddddddddddddddddddddddddddddddddddddddd",
+  };
+  const watch = resolveWatchAddress(tx, "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", []);
+  assert.strictEqual(watch, "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
+}
+
+{
+  const flare = lookupFlareContract("0x8a1E35F5c98C4E85B36B7B253222eE17773b2781");
+  assert.strictEqual(flare.protocol, "SparkDEX");
+
+  const msg = formatDebugMessage({
+    tx: {
+      hash: "0x" + "f".repeat(64),
+      from: "0xaaa",
+      to: "0x8a1e35f5c98c4e85b36b7b253222ee17773b2781",
+    },
+    receipt: { blockNumber: 123, status: 1 },
+    watchAddress: "0xaaa",
+    tokenTransfers: [],
+    activity: {
+      category: "swap",
+      summary: "Token swap (SparkDEX)",
+      protocol: "SparkDEX",
+      detail: "Swapped 1 USDT0 → 2 FXRP",
+    },
+    flareTarget: flare,
+  });
+
+  assert.ok(msg.includes("SparkDEX V3 SwapRouter"));
+  assert.ok(msg.includes("Category: swap"));
+}
+
+assert.ok(isTxHash("0x" + "a".repeat(64)));
+assert.ok(!isTxHash("0xabc"));
+
+console.log("All debugTx tests passed.");

@@ -1,6 +1,14 @@
 const { ethers } = require("ethers");
+const flareRouters = require("./flareRouters.json");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+const flareContractMap = new Map(
+  Object.entries(flareRouters.contracts).map(([addr, meta]) => [
+    addr.toLowerCase(),
+    meta,
+  ])
+);
 
 const ERC721_TRANSFER =
   "event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)";
@@ -55,6 +63,20 @@ function getSelector(tx) {
   const data = tx?.data;
   if (!data || data === "0x" || data.length < 10) return null;
   return data.slice(0, 10).toLowerCase();
+}
+
+function lookupFlareContract(address) {
+  if (!address) return null;
+  return flareContractMap.get(address.toLowerCase()) || null;
+}
+
+function withProtocol(base, flareTarget) {
+  if (!flareTarget?.protocol) return base;
+  return {
+    ...base,
+    protocol: flareTarget.protocol,
+    summary: `${base.summary} (${flareTarget.protocol})`,
+  };
 }
 
 function netTokenFlows(tokenTransfers, watchAddress) {
@@ -162,37 +184,71 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   const { sent, received } = netTokenFlows(tokenTransfers, watch);
   const selector = getSelector(tx);
   const selectorLabel = selector ? METHOD_SELECTORS[selector] : null;
+  const flareTarget = lookupFlareContract(tx.to);
 
   if (flags.nftMintToWatch) {
-    return {
-      category: "nft_mint",
-      summary: "NFT mint",
-      detail: flags.nftTransferCount > 1 ? `${flags.nftTransferCount} NFT transfers in tx` : undefined,
-    };
+    return withProtocol(
+      {
+        category: "nft_mint",
+        summary: "NFT mint",
+        detail:
+          flags.nftTransferCount > 1
+            ? `${flags.nftTransferCount} NFT transfers in tx`
+            : undefined,
+      },
+      flareTarget
+    );
   }
 
-  if (flags.v3Collect || selectorLabel?.includes("Collect") || selectorLabel?.includes("fees")) {
-    return {
-      category: "fee_claim",
-      summary: "Liquidity fee claim",
-    };
+  if (
+    flags.v3Collect ||
+    selectorLabel?.includes("Collect") ||
+    selectorLabel?.includes("fees")
+  ) {
+    return withProtocol(
+      {
+        category: "fee_claim",
+        summary: "Liquidity fee claim",
+      },
+      flareTarget
+    );
   }
 
-  if (flags.v3DecreaseLiquidity || flags.v2Burn || selectorLabel === "Remove liquidity" || selectorLabel?.startsWith("Remove liquidity")) {
-    return {
-      category: "remove_liquidity",
-      summary: "Remove liquidity from pool",
-    };
+  if (
+    flags.v3DecreaseLiquidity ||
+    flags.v2Burn ||
+    selectorLabel === "Remove liquidity" ||
+    selectorLabel?.startsWith("Remove liquidity")
+  ) {
+    return withProtocol(
+      {
+        category: "remove_liquidity",
+        summary: "Remove liquidity from pool",
+      },
+      flareTarget
+    );
   }
 
-  if (flags.v3IncreaseLiquidity || flags.v2Mint || selectorLabel === "Add liquidity" || selectorLabel?.startsWith("Add liquidity")) {
-    return {
-      category: "add_liquidity",
-      summary: "Add liquidity to pool",
-    };
+  if (
+    flags.v3IncreaseLiquidity ||
+    flags.v2Mint ||
+    selectorLabel === "Add liquidity" ||
+    selectorLabel?.startsWith("Add liquidity")
+  ) {
+    return withProtocol(
+      {
+        category: "add_liquidity",
+        summary: "Add liquidity to pool",
+      },
+      flareTarget
+    );
   }
 
-  if (flags.v2Swap || looksLikeSwap(sent, received) || (selectorLabel && selectorLabel.includes("swap"))) {
+  if (
+    flags.v2Swap ||
+    looksLikeSwap(sent, received) ||
+    (selectorLabel && selectorLabel.includes("swap"))
+  ) {
     const paid = sent.map((t) => `${t.amount} ${t.symbol}`).join(", ");
     const got = received.map((t) => `${t.amount} ${t.symbol}`).join(", ");
     let detail;
@@ -200,43 +256,60 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
     else if (paid) detail = `Paid ${paid}`;
     else if (got) detail = `Received ${got}`;
 
-    return {
-      category: "swap",
-      summary: "Token swap",
-      detail,
-    };
+    return withProtocol(
+      {
+        category: "swap",
+        summary: "Token swap",
+        detail,
+      },
+      flareTarget
+    );
   }
 
   if (tokenTransfers.length === 1 && tokenTransfers[0].symbol === "FLR") {
     const direction = tokenTransfers[0].to === watch ? "Received" : "Sent";
-    return {
-      category: "native_transfer",
-      summary: `${direction} native FLR`,
-    };
+    return withProtocol(
+      {
+        category: "native_transfer",
+        summary: `${direction} native FLR`,
+      },
+      flareTarget
+    );
   }
 
   if (tokenTransfers.length >= 1) {
-    return {
-      category: "token_transfer",
-      summary: "Token transfer",
-    };
+    return withProtocol(
+      {
+        category: "token_transfer",
+        summary: "Token transfer",
+      },
+      flareTarget
+    );
   }
 
   if (tx.to && tx.data && tx.data !== "0x") {
-    return {
-      category: "contract_call",
-      summary: selectorLabel || "Contract interaction",
-    };
+    return withProtocol(
+      {
+        category: "contract_call",
+        summary: selectorLabel || flareTarget?.name || "Contract interaction",
+      },
+      flareTarget
+    );
   }
 
-  return {
-    category: "unknown",
-    summary: "Transaction",
-  };
+  return withProtocol(
+    {
+      category: "unknown",
+      summary: "Transaction",
+    },
+    flareTarget
+  );
 }
 
 module.exports = {
   describeTransaction,
   METHOD_SELECTORS,
   getSelector,
+  lookupFlareContract,
+  flareContractMap,
 };

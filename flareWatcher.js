@@ -1,18 +1,12 @@
 require("dotenv").config();
-const { ethers } = require("ethers");
 const { getAllWatches, claimNotification } = require("./db");
 const bot = require("./bot");
 const getPrice = require("./price");
 const { describeTransaction } = require("./txDescribe");
+const { getProvider } = require("./chain");
+const { collectTokenTransfers } = require("./txParse");
 
-const ERC20_ABI = [
-  "event Transfer(address indexed from, address indexed to, uint256 value)",
-  "function symbol() view returns (string)",
-  "function decimals() view returns (uint8)",
-];
-const iface = new ethers.Interface(ERC20_ABI);
-
-const provider = new ethers.JsonRpcProvider(process.env.FLARE_RPC_URL);
+const provider = getProvider();
 const POLL_INTERVAL_MS = 30_000;
 
 let lastCheckedBlock = 0;
@@ -51,54 +45,12 @@ async function checkTransactions() {
           }
 
           const receipt = await provider.getTransactionReceipt(tx.hash);
-          const tokenTransfers = [];
-
-          for (const log of receipt.logs) {
-            try {
-              const parsed = iface.parseLog(log);
-
-              if (parsed.name === "Transfer") {
-                const from = parsed.args.from.toLowerCase();
-                const to = parsed.args.to.toLowerCase();
-
-                if (from === watch.address || to === watch.address) {
-                  const tokenContract = new ethers.Contract(
-                    log.address,
-                    ERC20_ABI,
-                    provider
-                  );
-
-                  const symbol = await tokenContract.symbol();
-                  const decimals = await tokenContract.decimals();
-                  const amount = ethers.formatUnits(
-                    parsed.args.value,
-                    decimals
-                  );
-
-                  tokenTransfers.push({
-                    symbol,
-                    amount,
-                    from,
-                    to,
-                    contract: log.address.toLowerCase(),
-                  });
-                }
-              }
-            } catch (err) {
-              // Ignore non-ERC20 logs
-            }
-          }
-
-          if (tx.value && tx.value > 0n) {
-            const amountFLR = ethers.formatEther(tx.value);
-
-            tokenTransfers.push({
-              symbol: "FLR",
-              amount: amountFLR,
-              from: tx.from.toLowerCase(),
-              to: tx.to?.toLowerCase(),
-            });
-          }
+          const tokenTransfers = await collectTokenTransfers(
+            provider,
+            tx,
+            receipt,
+            watch.address
+          );
 
           if (tokenTransfers.length === 0) {
             continue;

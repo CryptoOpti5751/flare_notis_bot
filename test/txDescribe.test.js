@@ -56,6 +56,38 @@ console.log("txDescribe tests");
 }
 
 {
+  const tx = fakeTx({
+    to: "0x8a1e35f5c98c4e85b36b7b253222ee17773b2781",
+    data: "0x414bf389" + "0".repeat(64),
+  });
+  const tokens = [
+    transfer({
+      symbol: "USDT0",
+      amount: "10",
+      from: WATCH,
+      to: "0xpool",
+      contract: "0xusdt",
+    }),
+    transfer({
+      symbol: "FXRP",
+      amount: "5",
+      from: "0xpool",
+      to: WATCH,
+      contract: "0xfxrp",
+    }),
+  ];
+  const result = describeTransaction({
+    tx,
+    receipt: fakeReceipt(),
+    watchAddress: WATCH,
+    tokenTransfers: tokens,
+  });
+  assert.strictEqual(result.category, "swap");
+  assert.strictEqual(result.protocol, "SparkDEX");
+  assert.ok(result.summary.includes("SparkDEX"));
+}
+
+{
   const tx = fakeTx();
   const tokens = [
     transfer({
