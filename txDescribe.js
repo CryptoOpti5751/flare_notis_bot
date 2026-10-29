@@ -79,6 +79,41 @@ function withProtocol(base, flareTarget) {
   };
 }
 
+/** Upgrade generic labels when tx hits a known Flare protocol contract. */
+function finalizeDescription(base, flareTarget) {
+  let result = withProtocol(base, flareTarget);
+  if (!flareTarget?.roles?.length) return result;
+
+  const generic = new Set([
+    "contract_call",
+    "token_transfer",
+    "unknown",
+    "native_transfer",
+  ]);
+  if (!generic.has(result.category)) return result;
+
+  const roleLabels = {
+    lend: "Lending / borrow",
+    vault: "Vault deposit or withdraw",
+    leverage: "Leverage position",
+    yield: "Yield trade or LP",
+    perps: "Perpetuals trade or LP",
+    nft_mint: "NFT mint or fuse",
+  };
+
+  for (const role of flareTarget.roles) {
+    if (roleLabels[role]) {
+      return {
+        ...result,
+        category: role,
+        summary: `${roleLabels[role]} (${flareTarget.protocol})`,
+      };
+    }
+  }
+
+  return result;
+}
+
 function netTokenFlows(tokenTransfers, watchAddress) {
   const sent = [];
   const received = [];
@@ -187,7 +222,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   const flareTarget = lookupFlareContract(tx.to);
 
   if (flags.nftMintToWatch) {
-    return withProtocol(
+    return finalizeDescription(
       {
         category: "nft_mint",
         summary: "NFT mint",
@@ -205,7 +240,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
     selectorLabel?.includes("Collect") ||
     selectorLabel?.includes("fees")
   ) {
-    return withProtocol(
+    return finalizeDescription(
       {
         category: "fee_claim",
         summary: "Liquidity fee claim",
@@ -220,7 +255,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
     selectorLabel === "Remove liquidity" ||
     selectorLabel?.startsWith("Remove liquidity")
   ) {
-    return withProtocol(
+    return finalizeDescription(
       {
         category: "remove_liquidity",
         summary: "Remove liquidity from pool",
@@ -235,7 +270,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
     selectorLabel === "Add liquidity" ||
     selectorLabel?.startsWith("Add liquidity")
   ) {
-    return withProtocol(
+    return finalizeDescription(
       {
         category: "add_liquidity",
         summary: "Add liquidity to pool",
@@ -256,7 +291,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
     else if (paid) detail = `Paid ${paid}`;
     else if (got) detail = `Received ${got}`;
 
-    return withProtocol(
+    return finalizeDescription(
       {
         category: "swap",
         summary: "Token swap",
@@ -268,7 +303,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
 
   if (tokenTransfers.length === 1 && tokenTransfers[0].symbol === "FLR") {
     const direction = tokenTransfers[0].to === watch ? "Received" : "Sent";
-    return withProtocol(
+    return finalizeDescription(
       {
         category: "native_transfer",
         summary: `${direction} native FLR`,
@@ -278,7 +313,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   }
 
   if (tokenTransfers.length >= 1) {
-    return withProtocol(
+    return finalizeDescription(
       {
         category: "token_transfer",
         summary: "Token transfer",
@@ -288,7 +323,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   }
 
   if (tx.to && tx.data && tx.data !== "0x") {
-    return withProtocol(
+    return finalizeDescription(
       {
         category: "contract_call",
         summary: selectorLabel || flareTarget?.name || "Contract interaction",
@@ -297,7 +332,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
     );
   }
 
-  return withProtocol(
+  return finalizeDescription(
     {
       category: "unknown",
       summary: "Transaction",
@@ -311,5 +346,6 @@ module.exports = {
   METHOD_SELECTORS,
   getSelector,
   lookupFlareContract,
+  finalizeDescription,
   flareContractMap,
 };
