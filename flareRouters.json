@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "network": "flare-mainnet",
+  "contracts": {
+    "0x4a1e5a90e9943467fad1acea1e7f0e5e88472a1e": {
+      "name": "SparkDEX UniswapV2Router02",
+      "protocol": "SparkDEX",
+      "roles": ["swap", "add_liquidity", "remove_liquidity"]
+    },
+    "0x8a1e35f5c98c4e85b36b7b253222ee17773b2781": {
+      "name": "SparkDEX V3 SwapRouter",
+      "protocol": "SparkDEX",
+      "roles": ["swap"]
+    },
+    "0x0f3d8a38d4c74afbebc2c42695642f0e3acb15d3": {
+      "name": "SparkDEX Universal Router",
+      "protocol": "SparkDEX",
+      "roles": ["swap"]
+    },
+    "0xee5ff5bc5f852764b5584d92a4d592a53dc527da": {
+      "name": "SparkDEX NonfungiblePositionManager",
+      "protocol": "SparkDEX",
+      "roles": ["add_liquidity", "remove_liquidity", "fee_claim"]
+    },
+    "0x69d57b9d705ead73a5d2f2476c30c55bd755cc2f": {
+      "name": "SparkDEX V4 SwapRouter",
+      "protocol": "SparkDEX",
+      "roles": ["swap"]
+    },
+    "0x49be8aa6c684b15e0c5450e8fa0b16bec1435596": {
+      "name": "SparkDEX V4 NonfungiblePositionManager",
+      "protocol": "SparkDEX",
+      "roles": ["add_liquidity", "remove_liquidity", "fee_claim"]
+    },
+    "0x16b619b04c961e8f4f06c10b42fdabb328980a89": {
+      "name": "SparkDEX V2 Factory",
+      "protocol": "SparkDEX",
+      "roles": ["pool"]
+    },
+    "0x8a2578d23d4c532cc9a98fad91c0523f5efde652": {
+      "name": "SparkDEX V3 Factory",
+      "protocol": "SparkDEX",
+      "roles": ["pool"]
+    }
+  }
+}

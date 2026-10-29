@@ -1,11 +1,39 @@
 const bot = require("./bot");
 const { addWatch, removeWatch, listWatches } = require("./db");
 
+const HELP_TEXT =
+  "👋 Flare wallet alerts\n\n" +
+  "/watch <address> [nickname] — track a wallet\n" +
+  "/unwatch <address> — stop tracking\n" +
+  "/list — your watched wallets\n" +
+  "/debugtx <txHash> [watchAddress] — classify a tx (no alert)\n" +
+  "/help — show this message";
+
 bot.onText(/\/start/, (msg) => {
-  bot.sendMessage(
-    msg.chat.id,
-    "👋 Send /watch <address> to track a wallet on Flare!"
-  );
+  bot.sendMessage(msg.chat.id, HELP_TEXT);
+});
+
+bot.onText(/\/help/, (msg) => {
+  bot.sendMessage(msg.chat.id, HELP_TEXT);
+});
+
+bot.onText(/\/debugtx (.+)/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  const parts = match[1].trim().split(/\s+/);
+  const txHash = parts[0];
+  const watchAddress = parts[1];
+
+  const { debugTransaction } = require("./debugTx");
+
+  try {
+    const report = await debugTransaction(txHash, {
+      chatId,
+      watchAddress,
+    });
+    await bot.sendMessage(chatId, report);
+  } catch (err) {
+    await bot.sendMessage(chatId, `❌ ${err.message}`);
+  }
 });
 
 bot.onText(/\/watch (.+)/, (msg, match) => {
