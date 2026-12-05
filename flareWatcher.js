@@ -76,7 +76,9 @@ async function checkTransactions() {
           let message = `🚨 Flare Transaction Alert\n\n`;
           message += `📋 Activity: ${activity.summary}`;
           if (activity.detail) {
-            message += `\n   ${activity.detail}`;
+            for (const line of String(activity.detail).split("\n")) {
+              if (line) message += `\n   ${line}`;
+            }
           }
           message += `\n\n`;
           message += `📅 Date: ${new Date().toLocaleDateString()}\n`;
