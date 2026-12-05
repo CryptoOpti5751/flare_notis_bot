@@ -2,6 +2,27 @@ const { ethers } = require("ethers");
 const flareRouters = require("./flareRouters.json");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const RNAT_ADDRESS = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
+/** Immutable firstMonthStartTs on Flare mainnet RNat. */
+const RNAT_FIRST_MONTH_START_TS = 1717675200;
+const RNAT_MONTH_SECONDS = 30 * 24 * 60 * 60;
+
+/** Project names from RNat.getProjectsBasicInfo() (Flare mainnet). */
+const RNAT_PROJECT_NAMES = {
+  0: "SparkDEX",
+  1: "BlazeSwap",
+  2: "Kinetic",
+  3: "Enosys",
+  4: "Songbird FAssets",
+  5: "FAssets Closed Beta",
+  6: "Cyclo",
+  7: "Clearpool",
+  8: "Flare Labs",
+  9: "FAssets Open Beta",
+  10: "Flamix",
+  11: "Spectra",
+  12: "Mystic",
+};
 
 const flareContractMap = new Map(
   Object.entries(flareRouters.contracts).map(([addr, meta]) => [
@@ -30,6 +51,14 @@ const BLAZESWAP_REWARD_EVENTS = [
   "event AirdropClaimed(address indexed beneficiary, address to, uint256 month, uint256 amount, address executor)",
 ];
 
+const RNAT_EVENTS = [
+  "event RewardsClaimed(uint256 indexed projectId, uint256 indexed month, address indexed owner, uint128 amount)",
+];
+
+const RNAT_FUNCTIONS = [
+  "function claimRewards(uint256[] _projectIds, uint256 _month) returns (uint128 _claimedRewardsWei)",
+];
+
 /** Common router / aggregator selectors (first 4 bytes of calldata). */
 const METHOD_SELECTORS = {
   "0x38ed1739": "Token swap (exact in)",
@@ -54,6 +83,7 @@ const METHOD_SELECTORS = {
   "0xb83acca4": "Claim FTSO / delegation rewards (executor)",
   "0x67fd33e9": "Claim BlazeSwap airdrops",
   "0x7570b2c1": "Claim BlazeSwap airdrops (executor)",
+  "0x0f1d1e31": "Claim rFLR rewards",
   "0x1249c58b": "Mint NFT",
   "0xa0712d68": "Mint NFT (payable)",
   "0x40c10f19": "Mint ERC20 (not NFT — generic)",
@@ -67,6 +97,7 @@ const SWAP_SELECTORS = new Set(
 
 const FTSO_REWARD_CLAIM_SELECTORS = new Set(["0xd2e94182", "0xb83acca4"]);
 const AIRDROP_CLAIM_SELECTORS = new Set(["0x67fd33e9", "0x7570b2c1"]);
+const RNAT_CLAIM_SELECTORS = new Set(["0x0f1d1e31"]);
 
 const MULTICALL_IFACE = new ethers.Interface([
   "function multicall(bytes[] data) payable returns (bytes[] results)",
@@ -77,6 +108,8 @@ const erc721Iface = new ethers.Interface([ERC721_TRANSFER]);
 const v2PairIface = new ethers.Interface(UNISWAP_V2_PAIR_EVENTS);
 const v3NpmIface = new ethers.Interface(UNISWAP_V3_NPM_EVENTS);
 const blazeRewardIface = new ethers.Interface(BLAZESWAP_REWARD_EVENTS);
+const rnatEventIface = new ethers.Interface(RNAT_EVENTS);
+const rnatFnIface = new ethers.Interface(RNAT_FUNCTIONS);
 
 function normalizeAddress(addr) {
   if (!addr) return null;
@@ -144,6 +177,7 @@ const ROLE_RANK = {
   nft_mint: 15,
   ftso_reward_claim: 17,
   airdrop_claim: 18,
+  rflr_reward_claim: 16,
   swap: 20,
   add_liquidity: 21,
   remove_liquidity: 22,
@@ -333,6 +367,9 @@ function parseLogs(receipt, watchAddress) {
     ftsoRewardsClaimed: false,
     airdropClaimed: false,
     claimedRewardEpochs: [],
+    rflrRewardsClaimed: false,
+    claimedRflrProjectIds: [],
+    claimedRflrMonths: [],
     nftMintToWatch: false,
     nftTransferCount: 0,
   };
@@ -400,9 +437,93 @@ function parseLogs(receipt, watchAddress) {
     } catch {
       /* not BlazeSwap reward log */
     }
+
+    try {
+      const rflr = rnatEventIface.parseLog(log);
+      if (rflr?.name === "RewardsClaimed") {
+        const owner = normalizeAddress(rflr.args.owner);
+        if (owner === watchAddress) {
+          flags.rflrRewardsClaimed = true;
+          flags.claimedRflrProjectIds.push(Number(rflr.args.projectId));
+          flags.claimedRflrMonths.push(Number(rflr.args.month));
+        }
+      }
+    } catch {
+      /* not RNat RewardsClaimed log */
+    }
   }
 
   return flags;
+}
+
+function formatRnatMonth(monthIndex) {
+  const startMs =
+    (RNAT_FIRST_MONTH_START_TS + Number(monthIndex) * RNAT_MONTH_SECONDS) *
+    1000;
+  return new Date(startMs).toLocaleString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function parseRnatClaimCalldata(tx) {
+  const selector = getSelector(tx);
+  if (!selector || !RNAT_CLAIM_SELECTORS.has(selector)) {
+    return null;
+  }
+
+  try {
+    const parsed = rnatFnIface.parseTransaction({
+      data: tx.data,
+      value: tx.value ?? 0n,
+    });
+    if (parsed?.name !== "claimRewards") return null;
+    return {
+      projectIds: parsed.args._projectIds.map((id) => Number(id)),
+      month: Number(parsed.args._month),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function uniqueSortedNumbers(values) {
+  return [...new Set(values.map(Number).filter((n) => Number.isFinite(n)))].sort(
+    (a, b) => a - b
+  );
+}
+
+function rflrClaimDetail({ projectIds, months }) {
+  const parts = [];
+  const ids = uniqueSortedNumbers(projectIds || []);
+  if (ids.length) {
+    const labeled = ids.map((id) => {
+      const name = RNAT_PROJECT_NAMES[id];
+      return name ? `${name} (ID ${id})` : `ID ${id}`;
+    });
+    parts.push(`Project: ${labeled.join(", ")}`);
+  }
+
+  const monthIndexes = uniqueSortedNumbers(months || []);
+  if (monthIndexes.length === 1) {
+    parts.push(`Month: ${formatRnatMonth(monthIndexes[0])}`);
+  } else if (monthIndexes.length > 1) {
+    parts.push(
+      `Months: ${monthIndexes.map((m) => formatRnatMonth(m)).join(", ")}`
+    );
+  }
+
+  return parts.length ? parts.join("\n") : undefined;
+}
+
+function receivedRflrMint(received) {
+  return received.some(
+    (t) =>
+      t.symbol === "rFLR" &&
+      t.from === ZERO_ADDRESS &&
+      (!t.contract || t.contract === RNAT_ADDRESS)
+  );
 }
 
 function blazePoolDetail(flareTarget, received) {
@@ -439,7 +560,11 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   const hasAirdropClaimSelector = selectors.some((s) =>
     AIRDROP_CLAIM_SELECTORS.has(s)
   );
+  const hasRnatClaimSelector = selectors.some((s) =>
+    RNAT_CLAIM_SELECTORS.has(s)
+  );
   const hasSwapSelector = selectors.some((s) => SWAP_SELECTORS.has(s));
+  const rnatCall = parseRnatClaimCalldata(tx);
   const { flareTarget, nftCollection } = resolveFlareContext({
     tx,
     receipt,
@@ -462,6 +587,27 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
       },
       flareTarget
     );
+  }
+
+  if (
+    flags.rflrRewardsClaimed ||
+    hasRnatClaimSelector ||
+    receivedRflrMint(received)
+  ) {
+    const projectIds = flags.claimedRflrProjectIds.length
+      ? flags.claimedRflrProjectIds
+      : rnatCall?.projectIds || [];
+    const months = flags.claimedRflrMonths.length
+      ? flags.claimedRflrMonths
+      : rnatCall?.month != null
+        ? [rnatCall.month]
+        : [];
+    return {
+      category: "rflr_reward_claim",
+      summary: "rFLR rewards claim",
+      detail: rflrClaimDetail({ projectIds, months }),
+      protocol: "Flare",
+    };
   }
 
   if (flags.ftsoRewardsClaimed || hasFtsoClaimSelector) {
@@ -611,4 +757,9 @@ module.exports = {
   findNftMintCollectionMeta,
   finalizeDescription,
   flareContractMap,
+  formatRnatMonth,
+  parseRnatClaimCalldata,
+  rflrClaimDetail,
+  RNAT_ADDRESS,
+  RNAT_PROJECT_NAMES,
 };

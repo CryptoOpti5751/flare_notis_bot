@@ -46,6 +46,16 @@ assert.strictEqual(
   "Bullnamix (base)"
 );
 
+assert.strictEqual(
+  lookupFlareContract("0x26d460c3Cf931Fb2014FA436a49e3Af08619810e")?.name,
+  "RNat (rFLR)"
+);
+assert.ok(
+  lookupFlareContract("0x26d460c3Cf931Fb2014FA436a49e3Af08619810e")?.roles.includes(
+    "rflr_reward_claim"
+  )
+);
+
 {
   const tx = {
     to: "0x4C18Ff3C89632c3Dd62E796c0aFA5c07c4c1B2b3",
