@@ -25,6 +25,11 @@ const UNISWAP_V3_NPM_EVENTS = [
   "event Collect(uint256 indexed tokenId, address recipient, uint256 amount0, uint256 amount1)",
 ];
 
+const BLAZESWAP_REWARD_EVENTS = [
+  "event FtsoRewardsClaimed(address indexed beneficiary, address to, uint256 epoch, uint256 amount, address executor)",
+  "event AirdropClaimed(address indexed beneficiary, address to, uint256 month, uint256 amount, address executor)",
+];
+
 /** Common router / aggregator selectors (first 4 bytes of calldata). */
 const METHOD_SELECTORS = {
   "0x38ed1739": "Token swap (exact in)",
@@ -45,14 +50,33 @@ const METHOD_SELECTORS = {
   "0x2195995c": "Collect LP / position fees",
   "0xfc6f7865": "Collect fees (V3 position)",
   "0x49404b7c": "Claim / collect (pool variant)",
+  "0xd2e94182": "Claim FTSO / delegation rewards",
+  "0xb83acca4": "Claim FTSO / delegation rewards (executor)",
+  "0x67fd33e9": "Claim BlazeSwap airdrops",
+  "0x7570b2c1": "Claim BlazeSwap airdrops (executor)",
   "0x1249c58b": "Mint NFT",
   "0xa0712d68": "Mint NFT (payable)",
   "0x40c10f19": "Mint ERC20 (not NFT — generic)",
 };
 
+const SWAP_SELECTORS = new Set(
+  Object.entries(METHOD_SELECTORS)
+    .filter(([, label]) => label.startsWith("Token swap") || label.startsWith("Swap /"))
+    .map(([selector]) => selector)
+);
+
+const FTSO_REWARD_CLAIM_SELECTORS = new Set(["0xd2e94182", "0xb83acca4"]);
+const AIRDROP_CLAIM_SELECTORS = new Set(["0x67fd33e9", "0x7570b2c1"]);
+
+const MULTICALL_IFACE = new ethers.Interface([
+  "function multicall(bytes[] data) payable returns (bytes[] results)",
+  "function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)",
+]);
+
 const erc721Iface = new ethers.Interface([ERC721_TRANSFER]);
 const v2PairIface = new ethers.Interface(UNISWAP_V2_PAIR_EVENTS);
 const v3NpmIface = new ethers.Interface(UNISWAP_V3_NPM_EVENTS);
+const blazeRewardIface = new ethers.Interface(BLAZESWAP_REWARD_EVENTS);
 
 function normalizeAddress(addr) {
   if (!addr) return null;
@@ -63,6 +87,47 @@ function getSelector(tx) {
   const data = tx?.data;
   if (!data || data === "0x" || data.length < 10) return null;
   return data.slice(0, 10).toLowerCase();
+}
+
+/** Top-level selector plus any nested selectors inside multicall payloads. */
+function collectCallSelectors(tx) {
+  const top = getSelector(tx);
+  if (!top) return [];
+
+  const selectors = [top];
+  if (top !== "0xac9650d8" && top !== "0x5ae401dc") {
+    return selectors;
+  }
+
+  try {
+    const parsed = MULTICALL_IFACE.parseTransaction({
+      data: tx.data,
+      value: tx.value ?? 0n,
+    });
+    const dataArr = parsed?.args?.data;
+    if (!Array.isArray(dataArr)) return selectors;
+    for (const chunk of dataArr) {
+      if (typeof chunk === "string" && chunk.length >= 10) {
+        selectors.push(chunk.slice(0, 10).toLowerCase());
+      }
+    }
+  } catch {
+    /* not a standard multicall encoding */
+  }
+
+  return selectors;
+}
+
+function firstMatchingSelectorLabel(selectors) {
+  const labels = selectors
+    .map((selector) => METHOD_SELECTORS[selector])
+    .filter(Boolean);
+  if (!labels.length) return null;
+
+  const specific = labels.find(
+    (label) => !label.startsWith("Multicall")
+  );
+  return specific || labels[0];
 }
 
 function lookupFlareContract(address) {
@@ -77,6 +142,8 @@ const ROLE_RANK = {
   lend: 13,
   vault: 14,
   nft_mint: 15,
+  ftso_reward_claim: 17,
+  airdrop_claim: 18,
   swap: 20,
   add_liquidity: 21,
   remove_liquidity: 22,
@@ -263,6 +330,9 @@ function parseLogs(receipt, watchAddress) {
     v3IncreaseLiquidity: false,
     v3DecreaseLiquidity: false,
     v3Collect: false,
+    ftsoRewardsClaimed: false,
+    airdropClaimed: false,
+    claimedRewardEpochs: [],
     nftMintToWatch: false,
     nftTransferCount: 0,
   };
@@ -309,9 +379,42 @@ function parseLogs(receipt, watchAddress) {
     } catch {
       /* not V3 NPM log */
     }
+
+    try {
+      const reward = blazeRewardIface.parseLog(log);
+      if (reward?.name === "FtsoRewardsClaimed") {
+        const beneficiary = normalizeAddress(reward.args.beneficiary);
+        const to = normalizeAddress(reward.args.to);
+        if (beneficiary === watchAddress || to === watchAddress) {
+          flags.ftsoRewardsClaimed = true;
+          flags.claimedRewardEpochs.push(Number(reward.args.epoch));
+        }
+      }
+      if (reward?.name === "AirdropClaimed") {
+        const beneficiary = normalizeAddress(reward.args.beneficiary);
+        const to = normalizeAddress(reward.args.to);
+        if (beneficiary === watchAddress || to === watchAddress) {
+          flags.airdropClaimed = true;
+        }
+      }
+    } catch {
+      /* not BlazeSwap reward log */
+    }
   }
 
   return flags;
+}
+
+function blazePoolDetail(flareTarget, received) {
+  const parts = [];
+  if (flareTarget?.name) {
+    parts.push(flareTarget.name.replace(/^BlazeSwap\s+/i, ""));
+  }
+  if (received?.length) {
+    const got = received.map((t) => `${t.amount} ${t.symbol}`).join(", ");
+    parts.push(`Received ${got}`);
+  }
+  return parts.length ? parts.join(" — ") : undefined;
 }
 
 /**
@@ -328,8 +431,15 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   const watch = normalizeAddress(watchAddress);
   const flags = parseLogs(receipt, watch);
   const { sent, received } = netTokenFlows(tokenTransfers, watch);
-  const selector = getSelector(tx);
-  const selectorLabel = selector ? METHOD_SELECTORS[selector] : null;
+  const selectors = collectCallSelectors(tx);
+  const selectorLabel = firstMatchingSelectorLabel(selectors);
+  const hasFtsoClaimSelector = selectors.some((s) =>
+    FTSO_REWARD_CLAIM_SELECTORS.has(s)
+  );
+  const hasAirdropClaimSelector = selectors.some((s) =>
+    AIRDROP_CLAIM_SELECTORS.has(s)
+  );
+  const hasSwapSelector = selectors.some((s) => SWAP_SELECTORS.has(s));
   const { flareTarget, nftCollection } = resolveFlareContext({
     tx,
     receipt,
@@ -349,6 +459,37 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
         category: "nft_mint",
         summary: "NFT mint",
         detail,
+      },
+      flareTarget
+    );
+  }
+
+  if (flags.ftsoRewardsClaimed || hasFtsoClaimSelector) {
+    let detail = blazePoolDetail(flareTarget, received);
+    if (flags.claimedRewardEpochs.length) {
+      const epochs = flags.claimedRewardEpochs;
+      const epochLabel =
+        epochs.length === 1
+          ? `epoch ${epochs[0]}`
+          : `epochs ${Math.min(...epochs)}–${Math.max(...epochs)}`;
+      detail = detail ? `${detail} (${epochLabel})` : epochLabel;
+    }
+    return finalizeDescription(
+      {
+        category: "ftso_reward_claim",
+        summary: "Claim wFLR delegation rewards",
+        detail,
+      },
+      flareTarget
+    );
+  }
+
+  if (flags.airdropClaimed || hasAirdropClaimSelector) {
+    return finalizeDescription(
+      {
+        category: "airdrop_claim",
+        summary: "Claim BlazeSwap airdrop",
+        detail: blazePoolDetail(flareTarget, received),
       },
       flareTarget
     );
@@ -398,11 +539,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
     );
   }
 
-  if (
-    flags.v2Swap ||
-    looksLikeSwap(sent, received) ||
-    (selectorLabel && selectorLabel.includes("swap"))
-  ) {
+  if (flags.v2Swap || looksLikeSwap(sent, received) || hasSwapSelector) {
     const paid = sent.map((t) => `${t.amount} ${t.symbol}`).join(", ");
     const got = received.map((t) => `${t.amount} ${t.symbol}`).join(", ");
     let detail;
@@ -464,6 +601,7 @@ module.exports = {
   describeTransaction,
   METHOD_SELECTORS,
   getSelector,
+  collectCallSelectors,
   lookupFlareContract,
   resolveFlareContext,
   collectRegistryLogMatches,
