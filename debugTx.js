@@ -1,6 +1,7 @@
 const { getProvider } = require("./chain");
 const { collectTokenTransfers } = require("./txParse");
 const { describeTransaction, getSelector, resolveFlareContext } = require("./txDescribe");
+const { enrichFtsoClaimActivity } = require("./ftsoProviders");
 const { listWatches } = require("./db");
 
 function isTxHash(value) {
@@ -143,12 +144,13 @@ async function debugTransaction(txHash, options = {}) {
     watchAddress
   );
 
-  const activity = describeTransaction({
+  let activity = describeTransaction({
     tx,
     receipt,
     watchAddress,
     tokenTransfers,
   });
+  activity = await enrichFtsoClaimActivity(activity, { provider });
 
   const { flareTarget, logMatches, nftCollection } = resolveFlareContext({
     tx,

@@ -3,6 +3,7 @@ const { getAllWatches, claimNotification } = require("./db");
 const bot = require("./bot");
 const getPrice = require("./price");
 const { describeTransaction } = require("./txDescribe");
+const { enrichFtsoClaimActivity } = require("./ftsoProviders");
 const { getProvider } = require("./chain");
 const { collectTokenTransfers } = require("./txParse");
 
@@ -64,12 +65,13 @@ async function checkTransactions() {
             continue;
           }
 
-          const activity = describeTransaction({
+          let activity = describeTransaction({
             tx,
             receipt,
             watchAddress: watch.address,
             tokenTransfers,
           });
+          activity = await enrichFtsoClaimActivity(activity, { provider });
 
           let message = `🚨 Flare Transaction Alert\n\n`;
           message += `📋 Activity: ${activity.summary}`;
