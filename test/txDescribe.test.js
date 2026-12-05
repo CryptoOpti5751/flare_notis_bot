@@ -238,6 +238,8 @@ assert.strictEqual(getSelector(fakeTx({ data: "0x414bf389" + "00" })), "0x414bf3
   assert.ok(result.summary.includes("BlazeSwap"));
   assert.ok(result.detail.includes("wFLR/DYNMX"));
   assert.ok(result.detail.includes("epochs 445–447"));
+  assert.strictEqual(result.poolAddress, pool);
+  assert.deepStrictEqual(result.claimedRewardEpochs, [445, 447]);
 }
 
 {
