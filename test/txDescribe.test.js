@@ -165,4 +165,109 @@ console.log("txDescribe tests");
 
 assert.strictEqual(getSelector(fakeTx({ data: "0x414bf389" + "00" })), "0x414bf389");
 
+{
+  // Bare multicall must not be treated as a swap just because the label
+  // mentions "swap" generically.
+  const tx = fakeTx({ data: "0xac9650d8" + "0".repeat(128) });
+  const result = describeTransaction({
+    tx,
+    receipt: fakeReceipt(),
+    watchAddress: WATCH,
+    tokenTransfers: [
+      transfer({
+        symbol: "WFLR",
+        amount: "8.34",
+        from: "0xcccccccccccccccccccccccccccccccccccccccc",
+        to: WATCH,
+        contract: "0x1d80c49bbbcd1c0911346656b529df9e5c2f783d",
+      }),
+    ],
+  });
+  assert.notStrictEqual(result.category, "swap");
+}
+
+{
+  // BlazeSwap claimFtsoRewards via multicall on the wFLR/DYNMX LP.
+  const { ethers } = require("ethers");
+  const blazeRewardIface = new ethers.Interface([
+    "event FtsoRewardsClaimed(address indexed beneficiary, address to, uint256 epoch, uint256 amount, address executor)",
+  ]);
+  const multicallIface = new ethers.Interface([
+    "function multicall(bytes[] data) payable returns (bytes[] results)",
+  ]);
+  const claimIface = new ethers.Interface([
+    "function claimFtsoRewards(uint256[] epochs, address to, bool wrapped)",
+  ]);
+  const inner = claimIface.encodeFunctionData("claimFtsoRewards", [
+    [445n, 446n, 447n],
+    WATCH,
+    true,
+  ]);
+  const data = multicallIface.encodeFunctionData("multicall", [[inner]]);
+  const pool = "0xf9a244caaf6dfec07b5f51d5b7357c6db2064d5b";
+  const claimed = blazeRewardIface.encodeEventLog(
+    blazeRewardIface.getEvent("FtsoRewardsClaimed"),
+    [WATCH, WATCH, 445n, 1000n, WATCH]
+  );
+  const claimed2 = blazeRewardIface.encodeEventLog(
+    blazeRewardIface.getEvent("FtsoRewardsClaimed"),
+    [WATCH, WATCH, 447n, 2000n, WATCH]
+  );
+
+  const result = describeTransaction({
+    tx: fakeTx({ to: pool, data }),
+    receipt: fakeReceipt([
+      { address: pool, topics: claimed.topics, data: claimed.data },
+      { address: pool, topics: claimed2.topics, data: claimed2.data },
+    ]),
+    watchAddress: WATCH,
+    tokenTransfers: [
+      transfer({
+        symbol: "WFLR",
+        amount: "8.343986919731935941",
+        from: "0xc5dadcca1efbf36f4e4f4efdbd029d2ba38f60ae",
+        to: WATCH,
+        contract: "0x1d80c49bbbcd1c0911346656b529df9e5c2f783d",
+      }),
+    ],
+  });
+
+  assert.strictEqual(result.category, "ftso_reward_claim");
+  assert.strictEqual(result.protocol, "BlazeSwap");
+  assert.ok(result.summary.includes("Claim wFLR delegation rewards"));
+  assert.ok(result.summary.includes("BlazeSwap"));
+  assert.ok(result.detail.includes("wFLR/DYNMX"));
+  assert.ok(result.detail.includes("epochs 445–447"));
+}
+
+{
+  // Direct claimFtsoRewards selector (no event) still classifies as claim.
+  const { ethers } = require("ethers");
+  const claimIface = new ethers.Interface([
+    "function claimFtsoRewards(uint256[] epochs, address to, bool wrapped)",
+  ]);
+  const data = claimIface.encodeFunctionData("claimFtsoRewards", [
+    [450n],
+    WATCH,
+    true,
+  ]);
+  const pool = "0xf9a244caaf6dfec07b5f51d5b7357c6db2064d5b";
+  const result = describeTransaction({
+    tx: fakeTx({ to: pool, data }),
+    receipt: fakeReceipt(),
+    watchAddress: WATCH,
+    tokenTransfers: [
+      transfer({
+        symbol: "WFLR",
+        amount: "1.5",
+        from: "0xc5dadcca1efbf36f4e4f4efdbd029d2ba38f60ae",
+        to: WATCH,
+        contract: "0x1d80c49bbbcd1c0911346656b529df9e5c2f783d",
+      }),
+    ],
+  });
+  assert.strictEqual(result.category, "ftso_reward_claim");
+  assert.ok(result.summary.includes("Claim wFLR delegation rewards"));
+}
+
 console.log("All txDescribe tests passed.");
