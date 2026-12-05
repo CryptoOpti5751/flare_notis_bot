@@ -37,6 +37,11 @@ assert.ok(
 );
 
 assert.strictEqual(
+  lookupFlareContract("0xf9A244CaaF6DfEc07b5f51D5B7357c6DB2064D5B")?.name,
+  "BlazeSwap wFLR/DYNMX LP"
+);
+
+assert.strictEqual(
   lookupFlareContract("0x323FD098921AcC708415e86f39473d59aAc8bfd8")?.name,
   "Bullnamix (base)"
 );

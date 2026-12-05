@@ -59,6 +59,21 @@
       "protocol": "BlazeSwap",
       "roles": ["swap"]
     },
+    "0xdc34b25b6537e03c1e842121f12b720ae5618c84": {
+      "name": "BlazeSwap Manager",
+      "protocol": "BlazeSwap",
+      "roles": ["pool"]
+    },
+    "0xf9a244caaf6dfec07b5f51d5b7357c6db2064d5b": {
+      "name": "BlazeSwap wFLR/DYNMX LP",
+      "protocol": "BlazeSwap",
+      "roles": ["pool"]
+    },
+    "0x1d80c49bbbcd1c0911346656b529df9e5c2f783d": {
+      "name": "Wrapped FLR (WFLR)",
+      "protocol": "Flare",
+      "roles": ["token"]
+    },
 
     "0x088eecb467b3968da36c71f05023a1d3133b2b83": {
       "name": "Enosys DEX V2 Router",
