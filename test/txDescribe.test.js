@@ -272,4 +272,97 @@ assert.strictEqual(getSelector(fakeTx({ data: "0x414bf389" + "00" })), "0x414bf3
   assert.ok(result.summary.includes("Claim wFLR delegation rewards"));
 }
 
+{
+  // RNat claimRewards with RewardsClaimed event → rFLR rewards claim.
+  const { ethers } = require("ethers");
+  const { formatRnatMonth } = require("../txDescribe");
+  const rnat = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
+  const claimIface = new ethers.Interface([
+    "function claimRewards(uint256[] _projectIds, uint256 _month) returns (uint128)",
+  ]);
+  const eventIface = new ethers.Interface([
+    "event RewardsClaimed(uint256 indexed projectId, uint256 indexed month, address indexed owner, uint128 amount)",
+  ]);
+  const data = claimIface.encodeFunctionData("claimRewards", [[3n], 30n]);
+  const claimed = eventIface.encodeEventLog(eventIface.getEvent("RewardsClaimed"), [
+    3n,
+    29n,
+    WATCH,
+    46649578872497300000n,
+  ]);
+
+  const result = describeTransaction({
+    tx: fakeTx({ to: rnat, data, from: WATCH }),
+    receipt: fakeReceipt([
+      { address: rnat, topics: claimed.topics, data: claimed.data },
+    ]),
+    watchAddress: WATCH,
+    tokenTransfers: [
+      transfer({
+        symbol: "rFLR",
+        amount: "46.6495788724973",
+        from: "0x0000000000000000000000000000000000000000",
+        to: WATCH,
+        contract: rnat,
+      }),
+    ],
+  });
+
+  assert.strictEqual(result.category, "rflr_reward_claim");
+  assert.strictEqual(result.summary, "rFLR rewards claim");
+  assert.ok(result.detail.includes("Project: Enosys (ID 3)"));
+  assert.ok(result.detail.includes(`Month: ${formatRnatMonth(29)}`));
+  assert.strictEqual(formatRnatMonth(29), "October 2026");
+}
+
+{
+  // rFLR mint from zero without decoded event still classifies as claim.
+  const rnat = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
+  const result = describeTransaction({
+    tx: fakeTx({ to: rnat, from: WATCH }),
+    receipt: fakeReceipt(),
+    watchAddress: WATCH,
+    tokenTransfers: [
+      transfer({
+        symbol: "rFLR",
+        amount: "1.0",
+        from: "0x0000000000000000000000000000000000000000",
+        to: WATCH,
+        contract: rnat,
+      }),
+    ],
+  });
+  assert.strictEqual(result.category, "rflr_reward_claim");
+  assert.strictEqual(result.summary, "rFLR rewards claim");
+}
+
+{
+  // claimRewards calldata alone (no event) still surfaces project + month.
+  const { ethers } = require("ethers");
+  const { formatRnatMonth } = require("../txDescribe");
+  const rnat = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
+  const claimIface = new ethers.Interface([
+    "function claimRewards(uint256[] _projectIds, uint256 _month) returns (uint128)",
+  ]);
+  const data = claimIface.encodeFunctionData("claimRewards", [[0n, 1n], 28n]);
+  const result = describeTransaction({
+    tx: fakeTx({ to: rnat, data, from: WATCH }),
+    receipt: fakeReceipt(),
+    watchAddress: WATCH,
+    tokenTransfers: [
+      transfer({
+        symbol: "rFLR",
+        amount: "2",
+        from: "0x0000000000000000000000000000000000000000",
+        to: WATCH,
+        contract: rnat,
+      }),
+    ],
+  });
+  assert.strictEqual(result.category, "rflr_reward_claim");
+  assert.ok(result.detail.includes("SparkDEX (ID 0)"));
+  assert.ok(result.detail.includes("BlazeSwap (ID 1)"));
+  assert.ok(result.detail.includes(`Month: ${formatRnatMonth(28)}`));
+}
+
 console.log("All txDescribe tests passed.");
