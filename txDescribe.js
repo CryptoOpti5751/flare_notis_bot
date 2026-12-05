@@ -479,6 +479,9 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
         category: "ftso_reward_claim",
         summary: "Claim wFLR delegation rewards",
         detail,
+        claimedRewardEpochs: flags.claimedRewardEpochs,
+        poolAddress:
+          flareTarget?.address || normalizeAddress(tx.to) || undefined,
       },
       flareTarget
     );
