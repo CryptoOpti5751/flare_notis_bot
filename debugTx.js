@@ -85,7 +85,15 @@ function formatDebugMessage({
     lines.push(`   Protocol: ${activity.protocol}`);
   }
   if (activity.detail) {
-    lines.push(`   Detail: ${activity.detail}`);
+    const detailLines = String(activity.detail).split("\n").filter(Boolean);
+    if (detailLines.length === 1) {
+      lines.push(`   Detail: ${detailLines[0]}`);
+    } else {
+      lines.push("   Detail:");
+      for (const line of detailLines) {
+        lines.push(`     ${line}`);
+      }
+    }
   }
 
   lines.push("");

@@ -74,6 +74,11 @@
       "protocol": "Flare",
       "roles": ["token"]
     },
+    "0x26d460c3cf931fb2014fa436a49e3af08619810e": {
+      "name": "RNat (rFLR)",
+      "protocol": "Flare",
+      "roles": ["rflr_reward_claim", "token"]
+    },
 
     "0x088eecb467b3968da36c71f05023a1d3133b2b83": {
       "name": "Enosys DEX V2 Router",
