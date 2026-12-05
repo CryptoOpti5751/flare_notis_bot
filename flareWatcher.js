@@ -2,6 +2,7 @@ require("dotenv").config();
 const { getAllWatches, claimNotification } = require("./db");
 const bot = require("./bot");
 const getPrice = require("./price");
+const { getTokenPriceInfo, RFLR_PRICE_NOTE } = getPrice;
 const { describeTransaction } = require("./txDescribe");
 const { enrichFtsoClaimActivity } = require("./ftsoProviders");
 const { getProvider } = require("./chain");
@@ -85,6 +86,8 @@ async function checkTransactions() {
           message += `⏰ Time: ${new Date().toLocaleTimeString()}\n`;
           message += `🔗 Tx: ${tx.hash}\n\n`;
 
+          let usedRflrWflrEstimate = false;
+
           for (const t of tokenTransfers) {
             const direction =
               t.to === watch.address ? "Received" : "Sent";
@@ -100,20 +103,34 @@ async function checkTransactions() {
               t.to === watch.address ? watchedDisplay : t.to;
 
             let usdValue = "";
+            let estimatedFromWflr = false;
 
-            const price =
-              t.symbol === "FLR"
-                ? await getPrice(null, true)
-                : await getPrice(t.contract);
+            if (t.symbol === "FLR") {
+              const price = await getPrice(null, true);
+              if (price) {
+                const value = (parseFloat(t.amount) * price).toFixed(2);
+                usdValue = ` (~$${value} USD)`;
+              }
+            } else {
+              const info = await getTokenPriceInfo(t.contract);
+              if (info.price) {
+                const value = (parseFloat(t.amount) * info.price).toFixed(2);
+                usdValue = ` (~$${value} USD)`;
+                estimatedFromWflr = info.estimatedFromWflr;
+              }
+            }
 
-            if (price) {
-              const value = (parseFloat(t.amount) * price).toFixed(2);
-              usdValue = ` (~$${value} USD)`;
+            if (estimatedFromWflr) {
+              usedRflrWflrEstimate = true;
             }
 
             message += `🪙 ${direction} ${t.amount} ${t.symbol}${usdValue}\n`;
             message += `📤 Send Address: ${sendDisplay}\n`;
             message += `📥 Receive Address: ${receiveDisplay}\n\n`;
+          }
+
+          if (usedRflrWflrEstimate) {
+            message += `ℹ️ ${RFLR_PRICE_NOTE}\n`;
           }
 
           await bot.sendMessage(watch.chatId, message);

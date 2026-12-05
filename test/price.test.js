@@ -9,6 +9,11 @@ const getTokenPrice = require("../price");
 const {
     resetPriceCacheForTests,
     fetchGeckoTerminalPrice,
+    getTokenPriceInfo,
+    resolvePriceRequest,
+    RFLR_PRICE_NOTE,
+    RNAT_ADDRESS,
+    WFLR_ADDRESS,
 } = require("../price");
 
 /** Matches flareWatcher.js USD suffix for token transfer lines */
@@ -18,6 +23,11 @@ function telegramUsdSuffix(amount, price) {
     }
     const value = (parseFloat(amount) * price).toFixed(2);
     return ` (~$${value} USD)`;
+}
+
+/** Matches flareWatcher.js footer when rFLR used a wFLR estimate */
+function telegramRflrEstimateNote(estimatedFromWflr) {
+    return estimatedFromWflr ? `ℹ️ ${RFLR_PRICE_NOTE}\n` : "";
 }
 
 async function withMockedAxiosGet(mockFn, run) {
@@ -118,11 +128,72 @@ async function testLiveDexOnlyPathViaFallback() {
     }
 }
 
+async function testRflrResolvesToWflrFeed() {
+    const resolved = resolvePriceRequest(RNAT_ADDRESS);
+    assert.strictEqual(resolved.address, WFLR_ADDRESS);
+    assert.strictEqual(resolved.estimatedFromWflr, true);
+
+    const calls = [];
+    await withMockedAxiosGet(async (url, config) => {
+        calls.push({ url, params: config?.params });
+        if (url.includes("coingecko.com")) {
+            const addr = config?.params?.contract_addresses?.toLowerCase();
+            assert.strictEqual(addr, WFLR_ADDRESS);
+            return {
+                data: {
+                    [WFLR_ADDRESS]: { usd: 0.0175 },
+                },
+            };
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+    }, async () => {
+        const info = await getTokenPriceInfo(RNAT_ADDRESS);
+        assert.strictEqual(info.price, 0.0175);
+        assert.strictEqual(info.estimatedFromWflr, true);
+
+        const suffix = telegramUsdSuffix("39.855129", info.price);
+        assert.strictEqual(suffix, " (~$0.70 USD)");
+        assert.strictEqual(
+            telegramRflrEstimateNote(info.estimatedFromWflr),
+            `ℹ️ ${RFLR_PRICE_NOTE}\n`
+        );
+        assert.ok(
+            calls.every(
+                (c) =>
+                    !c.params?.contract_addresses ||
+                    c.params.contract_addresses.toLowerCase() === WFLR_ADDRESS
+            ),
+            "rFLR price requests must hit the wFLR feed, not RNat"
+        );
+    });
+}
+
+async function testNonRflrNotMarkedAsEstimate() {
+    const token = "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+    await withMockedAxiosGet(async (url) => {
+        if (url.includes("coingecko.com")) {
+            return {
+                data: {
+                    [token]: { usd: 1.25 },
+                },
+            };
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+    }, async () => {
+        const info = await getTokenPriceInfo(token);
+        assert.strictEqual(info.price, 1.25);
+        assert.strictEqual(info.estimatedFromWflr, false);
+        assert.strictEqual(telegramRflrEstimateNote(false), "");
+    });
+}
+
 async function main() {
     await testGeckoTerminalFallbackWhenCoinGeckoMissing();
     await testCoinGeckoUsedWithoutGeckoTerminalWhenListed();
     await testLiveGeckoTerminalFlareToken();
     await testLiveDexOnlyPathViaFallback();
+    await testRflrResolvesToWflrFeed();
+    await testNonRflrNotMarkedAsEstimate();
     console.log("price.test.js: all assertions passed");
 }
 
