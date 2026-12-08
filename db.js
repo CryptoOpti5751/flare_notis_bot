@@ -1,5 +1,36 @@
+const fs = require('fs');
+const path = require('path');
 const sqlite3 = require('sqlite3').verbose();
-const db = new sqlite3.Database('./watchers.db');
+
+const CLOUD_DB_PATH = "/cursor/stores/user/flare_notis_bot/watchers.db";
+
+function resolveDbPath() {
+    if (process.env.WATCHERS_DB_PATH) {
+        return process.env.WATCHERS_DB_PATH;
+    }
+
+    if (fs.existsSync("/cursor/stores/user")) {
+        return CLOUD_DB_PATH;
+    }
+
+    return path.resolve(process.cwd(), "watchers.db");
+}
+
+const dbPath = resolveDbPath();
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
+// One-time migration for Cloud Agent runs: carry forward an existing local file.
+const localDbPath = path.resolve(process.cwd(), "watchers.db");
+if (
+    dbPath === CLOUD_DB_PATH &&
+    !fs.existsSync(dbPath) &&
+    fs.existsSync(localDbPath)
+) {
+    fs.copyFileSync(localDbPath, dbPath);
+}
+
+const db = new sqlite3.Database(dbPath);
+console.log(`SQLite database path: ${dbPath}`);
 
 db.serialize(() => {
     db.run(`
