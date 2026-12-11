@@ -1,88 +1,74 @@
 /**
- * Verifies poll overlap guard and notification dedupe behavior.
+ * Poll overlap guard and notification claim/mark dedupe.
  * Run: node test/duplicate-alerts.test.js
  */
 
 const assert = require("assert");
-const sqlite3 = require("sqlite3").verbose();
-
-function createClaimNotification(db) {
-  return function claimNotification(chatId, txHash) {
-    return new Promise((resolve, reject) => {
-      db.run(
-        "INSERT OR IGNORE INTO notified_transactions (chatId, txHash, notifiedAt) VALUES (?, ?, ?)",
-        [String(chatId), txHash.toLowerCase(), Date.now()],
-        function onInsert(err) {
-          if (err) {
-            reject(err);
-            return;
-          }
-          resolve(this.changes === 1);
-        }
-      );
-    });
-  };
-}
+const { openStore } = require("../db");
+const { runPoll, resetWatcherForTests } = require("../flareWatcher");
 
 async function testPollOverlapGuard() {
-  let pollInProgress = false;
-  let completedRuns = 0;
-
-  async function pollOnce() {
-    if (pollInProgress) {
-      return "skipped";
+  resetWatcherForTests();
+  const store = await openStore(":memory:");
+  await store.setLastProcessedBlock(100);
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let entered = 0;
+  const provider = {
+    async getBlockNumber() {
+      return 100;
+    },
+  };
+  const rpcCall = async (fn) => {
+    entered += 1;
+    if (entered === 1) {
+      await gate;
     }
-    pollInProgress = true;
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      completedRuns += 1;
-      return "completed";
-    } finally {
-      pollInProgress = false;
-    }
-  }
+    return fn(provider);
+  };
 
-  const results = await Promise.all([pollOnce(), pollOnce(), pollOnce()]);
-  const completed = results.filter((r) => r === "completed").length;
-  const skipped = results.filter((r) => r === "skipped").length;
-
-  assert.strictEqual(completed, 1, "only one overlapping poll should run");
-  assert.strictEqual(skipped, 2, "other polls should be skipped");
-  assert.strictEqual(completedRuns, 1);
+  const first = runPoll({
+    store,
+    rpcCall,
+    fetchInternal: async () => [],
+    bot: null,
+  });
+  const second = await runPoll({
+    store,
+    rpcCall,
+    fetchInternal: async () => [],
+    bot: null,
+  });
+  assert.strictEqual(second.skipped, true);
+  release();
+  const finished = await first;
+  assert.strictEqual(finished.ok, true);
+  assert.strictEqual(finished.empty, true);
+  await store.close();
+  resetWatcherForTests();
 }
 
-async function testClaimNotificationDedupes() {
-  const db = new sqlite3.Database(":memory:");
-
-  await new Promise((resolve, reject) => {
-    db.run(
-      `CREATE TABLE notified_transactions (
-        chatId TEXT,
-        txHash TEXT,
-        notifiedAt INTEGER,
-        UNIQUE(chatId, txHash)
-      )`,
-      (err) => (err ? reject(err) : resolve())
-    );
-  });
-
-  const claimNotification = createClaimNotification(db);
+async function testClaimThenMarkDedupes() {
+  const store = await openStore(":memory:");
   const txHash = "0xabc123";
 
-  const first = await claimNotification("chat-1", txHash);
-  const second = await claimNotification("chat-1", txHash);
-  const otherChat = await claimNotification("chat-2", txHash);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash), true);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash), true);
+  assert.strictEqual(await store.markNotificationSent("chat-1", txHash), true);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash), false);
+  assert.strictEqual(await store.claimNotification("chat-2", txHash), true);
 
-  assert.strictEqual(first, true);
-  assert.strictEqual(second, false);
-  assert.strictEqual(otherChat, true);
-
-  db.close();
+  const stats = await store.getReportStats();
+  assert.strictEqual(stats.alerts, 1);
+  assert.ok(stats.lastAlertAt);
+  await store.close();
 }
 
 async function main() {
   await testPollOverlapGuard();
-  await testClaimNotificationDedupes();
+  await testClaimThenMarkDedupes();
   console.log("duplicate-alerts.test.js: all assertions passed");
 }
 

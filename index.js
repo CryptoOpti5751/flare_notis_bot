@@ -1,87 +1,94 @@
-const bot = require("./bot");
-const { addWatch, removeWatch, listWatches } = require("./db");
+require("dotenv").config();
+const os = require("os");
+const crypto = require("crypto");
+const log = require("./log");
 
-const HELP_TEXT =
-  "👋 Flare wallet alerts\n\n" +
-  "/watch <address> [nickname] — track a wallet\n" +
-  "/unwatch <address> — stop tracking\n" +
-  "/list — your watched wallets\n" +
-  "/debugtx <txHash> [watchAddress] — classify a tx (no alert)\n" +
-  "/help — show this message";
-
-bot.onText(/\/start/, (msg) => {
-  bot.sendMessage(msg.chat.id, HELP_TEXT);
+process.on("unhandledRejection", (err) => {
+  log.error("unhandledRejection", { error: err?.message || String(err) });
 });
 
-bot.onText(/\/help/, (msg) => {
-  bot.sendMessage(msg.chat.id, HELP_TEXT);
+process.on("uncaughtException", (err) => {
+  log.error("uncaughtException", { error: err?.message || String(err) });
+  process.exit(1);
 });
 
-bot.onText(/\/debugtx (.+)/, async (msg, match) => {
-  const chatId = msg.chat.id;
-  const parts = match[1].trim().split(/\s+/);
-  const txHash = parts[0];
-  const watchAddress = parts[1];
+async function main() {
+  const { openStore, resolveDbPath, setDefaultStore } = require("./db");
+  const dbPath = resolveDbPath();
+  const store = await openStore(dbPath);
+  setDefaultStore(store);
 
-  const { debugTransaction } = require("./debugTx");
+  let server = null;
+  if (process.env.PORT) {
+    const { startHealthServer } = require("./httpHealth");
+    server = startHealthServer(Number(process.env.PORT));
+    log.info("health server listening", { port: Number(process.env.PORT) });
+  }
 
+  const owner = `${os.hostname()}-${process.pid}-${crypto.randomBytes(4).toString("hex")}`;
+  const waitMs = Number(process.env.STARTUP_LOCK_WAIT_MS || 45_000);
   try {
-    const report = await debugTransaction(txHash, {
-      chatId,
-      watchAddress,
-    });
-    await bot.sendMessage(chatId, report);
+    await store.waitForLock(owner, { waitMs });
   } catch (err) {
-    await bot.sendMessage(chatId, `❌ ${err.message}`);
+    log.error("could not acquire instance lock", { error: err.message });
+    process.exit(1);
   }
-});
+  log.info("instance lock acquired", { owner });
 
-bot.onText(/\/watch (.+)/, (msg, match) => {
-  const chatId = msg.chat.id;
-  const parts = match[1].split(" ");
+  const refresh = setInterval(() => {
+    store.refreshLock(owner).catch((err) => {
+      log.error("lock refresh failed", { error: err.message });
+    });
+  }, 10_000);
+  refresh.unref?.();
 
-  const address = parts[0].toLowerCase();
-  const nickname = parts.slice(1).join(" ") || null;
+  let bot = null;
+  const watcher = require("./flareWatcher");
+  let stopHeartbeat = () => {};
+  let stopReport = () => {};
+  require("./shutdown").installSignalHandlers({
+    stopPolling: () => (bot ? bot.stopPolling() : Promise.resolve()),
+    stopWatcher: () => watcher.stopWatcher(),
+    pollInProgress: () => watcher.isPollInProgress(),
+    clearTimers: () => {
+      clearInterval(refresh);
+      stopHeartbeat();
+      stopReport();
+    },
+    releaseLock: () => store.releaseLock(owner),
+    closeServer: () =>
+      server
+        ? new Promise((resolve) => server.close(() => resolve()))
+        : Promise.resolve(),
+    closeDb: () => store.close(),
+    graceMs: Number(process.env.SHUTDOWN_GRACE_MS || 20_000),
+  });
 
-  addWatch(chatId, address, nickname);
+  await store.bumpCounter("restarts", 1);
 
-  if (nickname) {
-    bot.sendMessage(chatId, `✅ Now watching ${nickname} (${address})`);
-  } else {
-    bot.sendMessage(chatId, `✅ Now watching ${address}`);
-  }
-});
-
-bot.onText(/\/unwatch (.+)/, async (msg, match) => {
-  const address = match[1].trim().toLowerCase();
-  await removeWatch(msg.chat.id, address);
-  bot.sendMessage(msg.chat.id, `❌ Stopped watching ${address}`);
-});
-
-bot.onText(/\/list/, async (msg) => {
-  const chatId = msg.chat.id;
-
-  const watches = await listWatches(chatId);
-
-  if (!watches.length) {
-    bot.sendMessage(chatId, "You are not watching any wallets yet.");
-    return;
-  }
-
-  let message = "📋 *Your Watched Wallets*\n\n";
-
-  watches.forEach((watch, index) => {
-    const number = `${index + 1}️⃣`;
-
-    if (watch.nickname) {
-      message += `${number} *${watch.nickname}*\n`;
-      message += `   ${watch.address}\n\n`;
-    } else {
-      message += `${number} ${watch.address}\n\n`;
+  const { createBot } = require("./bot");
+  bot = createBot();
+  bot.on("polling_error", (err) => {
+    log.error("telegram polling error", {
+      error: err?.message,
+      code: err?.code || null,
+    });
+    if (String(err?.message || "").includes("409")) {
+      log.error("telegram 409 conflict: another getUpdates poller is using this token");
     }
   });
 
-  bot.sendMessage(chatId, message, { parse_mode: "Markdown" });
-});
+  require("./commands").registerCommands(bot, { store });
+  await bot.startPolling();
+  log.info("telegram polling started");
 
-require("./flareWatcher");
+  watcher.startWatcher({ bot, store });
+
+  stopHeartbeat = require("./heartbeat").startHeartbeat();
+  stopReport = require("./report").startWeeklyReport({ bot, store });
+}
+
+main().catch((err) => {
+  log.error("startup failed", { error: err?.message || String(err) });
+  process.exit(1);
+});

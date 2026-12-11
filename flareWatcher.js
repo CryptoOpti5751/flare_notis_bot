@@ -1,155 +1,397 @@
-require("dotenv").config();
-const { getAllWatches, claimNotification } = require("./db");
-const bot = require("./bot");
-const getPrice = require("./price");
-const { getTokenPriceInfo, RFLR_PRICE_NOTE } = getPrice;
+const { ethers } = require("ethers");
+const log = require("./log");
+const { rpcCall, getRpcStatus } = require("./chain");
+const { getTokenMeta } = require("./txParse");
 const { describeTransaction } = require("./txDescribe");
 const { enrichFtsoClaimActivity } = require("./ftsoProviders");
-const { getProvider } = require("./chain");
-const { collectTokenTransfers } = require("./txParse");
+const { fetchTransferLogs, alertsForBlock, uniqueAddresses } = require("./scan");
+const { fetchInternalTransfers } = require("./blockscout");
+const { formatAlertMessage, deliverAlert } = require("./notify");
+const getPrice = require("./price");
+const { notifyAdmin, clearAdminCondition } = require("./adminAlert");
+const { isDryRun } = require("./util");
 
-const provider = getProvider();
-const POLL_INTERVAL_MS = 30_000;
-
-let lastCheckedBlock = 0;
 let pollInProgress = false;
+let stopped = false;
+let timer = null;
+let rpcDownSince = null;
+let rpcDownAlerted = false;
+let syncedRpcFailures = 0;
+let syncedRpcFallbacks = 0;
+const startedAt = Date.now();
 
-async function checkTransactions() {
-  if (pollInProgress) {
-    console.log("Skipping poll: previous block scan still in progress.");
-    return;
+function catchupCap() {
+  const parsed = Number(process.env.MAX_BLOCKS_PER_POLL || 100);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return 100;
+  }
+  return Math.floor(parsed);
+}
+
+function computeScanRange(lastProcessed, head, cap = catchupCap()) {
+  if (head == null || !Number.isFinite(head)) {
+    return { from: 0, to: -1, empty: true, capped: false };
+  }
+  if (lastProcessed == null) {
+    const seed = Math.max(head - 1, -1);
+    return {
+      from: seed + 1,
+      to: head,
+      empty: seed + 1 > head,
+      capped: false,
+      seed,
+    };
+  }
+  const from = lastProcessed + 1;
+  if (from > head) {
+    return { from, to: head, empty: true, capped: false };
+  }
+  const to = Math.min(head, from + cap - 1);
+  return { from, to, empty: false, capped: to < head };
+}
+
+function isPollInProgress() {
+  return pollInProgress;
+}
+
+function getWatcherRuntime() {
+  return { startedAt, pollInProgress, stopped };
+}
+
+async function syncRpcCounters(store) {
+  const status = getRpcStatus();
+  const failureDelta = status.rpcFailures - syncedRpcFailures;
+  const fallbackDelta = status.rpcFallbacks - syncedRpcFallbacks;
+  if (failureDelta > 0) {
+    await store.bumpCounter("rpc_failures", failureDelta);
+  }
+  if (fallbackDelta > 0) {
+    await store.bumpCounter("rpc_fallbacks", fallbackDelta);
+  }
+  syncedRpcFailures = status.rpcFailures;
+  syncedRpcFallbacks = status.rpcFallbacks;
+}
+
+async function enrichAlert(alert, deps) {
+  const provider = deps.provider;
+  const receipt =
+    deps.receipts?.get(alert.txHash) ||
+    (await deps.rpcCall((next) => next.getTransactionReceipt(alert.txHash)));
+  if (!receipt) {
+    throw new Error(`Receipt not available for ${alert.txHash}`);
+  }
+  let tx = alert.tx;
+  if (!tx) {
+    const fetched = await deps.rpcCall((next) => next.getTransaction(alert.txHash));
+    if (!fetched) {
+      throw new Error(`Transaction not available for ${alert.txHash}`);
+    }
+    tx = {
+      hash: String(fetched.hash).toLowerCase(),
+      from: fetched.from?.toLowerCase() || null,
+      to: fetched.to?.toLowerCase() || null,
+      value: typeof fetched.value === "bigint" ? fetched.value : BigInt(fetched.value || 0),
+      data: fetched.data || "0x",
+    };
   }
 
+  const metaFn = deps.getTokenMeta || getTokenMeta;
+  const tokenTransfers = [];
+  for (const transfer of alert.transfers) {
+    if (transfer.kind === "erc20") {
+      const meta = transfer.symbol
+        ? { symbol: transfer.symbol, decimals: transfer.decimals }
+        : await deps.rpcCall((next) => metaFn(transfer.contract, next));
+      const decimals = Number(meta.decimals);
+      tokenTransfers.push({
+        symbol: meta.symbol,
+        amount:
+          transfer.amount ||
+          ethers.formatUnits(transfer.value, Number.isFinite(decimals) ? decimals : 18),
+        from: transfer.from,
+        to: transfer.to,
+        contract: transfer.contract,
+      });
+    } else {
+      tokenTransfers.push({
+        symbol: "FLR",
+        amount: transfer.amount,
+        from: transfer.from,
+        to: transfer.to,
+      });
+    }
+  }
+
+  let activity = describeTransaction({
+    tx: { ...tx, hash: tx.hash },
+    receipt,
+    watchAddress: alert.watch.address,
+    tokenTransfers,
+  });
+  activity = await enrichFtsoClaimActivity(activity, { provider });
+
+  const priceFn = deps.getTokenPriceInfo || getPrice.getTokenPriceInfo;
+  const prices = new Map();
+  for (let i = 0; i < tokenTransfers.length; i += 1) {
+    const transfer = tokenTransfers[i];
+    const info =
+      transfer.symbol === "FLR"
+        ? await priceFn(null, true)
+        : await priceFn(transfer.contract, false);
+    prices.set(transfer, info);
+  }
+
+  const timestamp = alert.timestamp ?? blockTimestamp(deps, alert.blockNumber);
+  const text = formatAlertMessage({
+    activity,
+    tokenTransfers,
+    watch: alert.watch,
+    tx,
+    blockTimestamp: timestamp,
+    prices,
+    replay: Boolean(deps.replay),
+  });
+  return { text, tx };
+}
+
+function blockTimestamp(deps, blockNumber) {
+  const block = deps.blocks?.get(blockNumber);
+  return block?.timestamp ?? Math.floor(Date.now() / 1000);
+}
+
+async function processRange(deps) {
+  const { from, to, store } = deps;
+  const call = deps.rpcCall;
+  const watches = deps.watches || (await store.getAllWatches());
+  if (!Array.isArray(watches)) {
+    throw new Error("Watch list unavailable");
+  }
+  const addresses = uniqueAddresses(watches.map((watch) => watch.address));
+  const logs = addresses.length
+    ? await call((provider) => fetchTransferLogs(provider, addresses, from, to))
+    : [];
+  const loadInternal = deps.fetchInternal || fetchInternalTransfers;
+  const internalItems = addresses.length
+    ? await loadInternal(addresses, from, to)
+    : [];
+  const provider = deps.provider || (await call((next) => next));
+
+  let processedTo = from - 1;
+  let matched = 0;
+  for (let blockNumber = from; blockNumber <= to; blockNumber += 1) {
+    if (deps.shouldStop && deps.shouldStop()) {
+      break;
+    }
+    const block = await call((provider) => provider.getBlock(blockNumber, true));
+    if (!block) {
+      const err = new Error(`Block ${blockNumber} unavailable`);
+      err.code = "NULL_BLOCK";
+      throw err;
+    }
+    const blockLogs = logs.filter((entry) => Number(entry.blockNumber) === blockNumber);
+    const alerts = alertsForBlock({
+      blockNumber,
+      block,
+      logs: blockLogs,
+      internalItems,
+      watches,
+    });
+    matched += alerts.length;
+    for (const alert of alerts) {
+      const enriched = await enrichAlert(
+        {
+          ...alert,
+          timestamp: Number.isFinite(Number(block.timestamp))
+            ? Number(block.timestamp)
+            : Math.floor(Date.now() / 1000),
+        },
+        { ...deps, provider }
+      );
+      const replay = Boolean(deps.replay);
+      await deliverAlert({
+        store,
+        send: deps.send,
+        chatId: replay ? deps.requesterChatId : alert.watch.chatId,
+        txHash: alert.txHash,
+        text: enriched.text,
+        replay,
+        silent: Boolean(deps.silent),
+        dryRun: deps.dryRun ?? isDryRun(),
+        sleepFn: deps.sleep,
+      });
+    }
+    if (!deps.replay) {
+      await store.setLastProcessedBlock(blockNumber);
+    }
+    processedTo = blockNumber;
+  }
+  return { from, to, processedTo, matched };
+}
+
+async function runPoll(overrides = {}) {
+  if (pollInProgress) {
+    log.info("skipping poll, previous scan still running");
+    return { skipped: true };
+  }
   pollInProgress = true;
-
+  const store = overrides.store;
+  const call = overrides.rpcCall || rpcCall;
+  const bot = overrides.bot || null;
   try {
-    const blockNumber = await provider.getBlockNumber();
-
-    if (!lastCheckedBlock) {
-      lastCheckedBlock = blockNumber - 1;
+    const head = await call((provider) => provider.getBlockNumber());
+    let last = await store.getLastProcessedBlock();
+    const range = computeScanRange(last, head, overrides.cap ?? catchupCap());
+    if (last == null && range.seed != null) {
+      await store.setLastProcessedBlock(range.seed);
+      last = range.seed;
     }
-
-    const watches = await getAllWatches();
-
-    for (let block = lastCheckedBlock + 1; block <= blockNumber; block++) {
-      const blockData = await provider.getBlock(block);
-
-      for (const txHash of blockData.transactions) {
-        const tx = await provider.getTransaction(txHash);
-        if (!tx) continue;
-
-        for (const watch of watches) {
-          if (
-            tx.from?.toLowerCase() !== watch.address &&
-            tx.to?.toLowerCase() !== watch.address
-          ) {
-            continue;
-          }
-
-          const receipt = await provider.getTransactionReceipt(tx.hash);
-          const tokenTransfers = await collectTokenTransfers(
-            provider,
-            tx,
-            receipt,
-            watch.address
-          );
-
-          if (tokenTransfers.length === 0) {
-            continue;
-          }
-
-          const shouldNotify = await claimNotification(
-            watch.chatId,
-            tx.hash
-          );
-          if (!shouldNotify) {
-            continue;
-          }
-
-          let activity = describeTransaction({
-            tx,
-            receipt,
-            watchAddress: watch.address,
-            tokenTransfers,
-          });
-          activity = await enrichFtsoClaimActivity(activity, { provider });
-
-          let message = `🚨 Flare Transaction Alert\n\n`;
-          message += `📋 Activity: ${activity.summary}`;
-          if (activity.detail) {
-            for (const line of String(activity.detail).split("\n")) {
-              if (line) message += `\n   ${line}`;
-            }
-          }
-          message += `\n\n`;
-          message += `📅 Date: ${new Date().toLocaleDateString()}\n`;
-          message += `⏰ Time: ${new Date().toLocaleTimeString()}\n`;
-          message += `🔗 Tx: ${tx.hash}\n\n`;
-
-          let usedRflrWflrEstimate = false;
-
-          for (const t of tokenTransfers) {
-            const direction =
-              t.to === watch.address ? "Received" : "Sent";
-
-            const watchedDisplay = watch.nickname
-              ? `${watch.nickname} (${watch.address})`
-              : watch.address;
-
-            const sendDisplay =
-              t.from === watch.address ? watchedDisplay : t.from;
-
-            const receiveDisplay =
-              t.to === watch.address ? watchedDisplay : t.to;
-
-            let usdValue = "";
-            let estimatedFromWflr = false;
-
-            if (t.symbol === "FLR") {
-              const price = await getPrice(null, true);
-              if (price) {
-                const value = (parseFloat(t.amount) * price).toFixed(2);
-                usdValue = ` (~$${value} USD)`;
-              }
-            } else {
-              const info = await getTokenPriceInfo(t.contract);
-              if (info.price) {
-                const value = (parseFloat(t.amount) * info.price).toFixed(2);
-                usdValue = ` (~$${value} USD)`;
-                estimatedFromWflr = info.estimatedFromWflr;
-              }
-            }
-
-            if (estimatedFromWflr) {
-              usedRflrWflrEstimate = true;
-            }
-
-            message += `🪙 ${direction} ${t.amount} ${t.symbol}${usdValue}\n`;
-            message += `📤 Send Address: ${sendDisplay}\n`;
-            message += `📥 Receive Address: ${receiveDisplay}\n\n`;
-          }
-
-          if (usedRflrWflrEstimate) {
-            message += `ℹ️ ${RFLR_PRICE_NOTE}\n`;
-          }
-
-          await bot.sendMessage(watch.chatId, message);
-        }
+    if (range.empty) {
+      rpcDownSince = null;
+      if (rpcDownAlerted) {
+        rpcDownAlerted = false;
+        await clearAdminCondition(bot, "rpc-down", "Flare RPC is responding again.");
       }
-
-      lastCheckedBlock = block;
+      await syncRpcCounters(store);
+      return { ok: true, head, last, empty: true };
     }
+
+    await processRange({
+      from: range.from,
+      to: range.to,
+      store,
+      rpcCall: call,
+      send: overrides.send || ((chatId, text) => bot.sendMessage(chatId, text)),
+      fetchInternal: overrides.fetchInternal,
+      getTokenPriceInfo: overrides.getTokenPriceInfo,
+      getTokenMeta: overrides.getTokenMeta,
+      provider: overrides.provider,
+      shouldStop: () => stopped || Boolean(overrides.shouldStop && overrides.shouldStop()),
+      dryRun: overrides.dryRun,
+      sleep: overrides.sleep,
+    });
+
+    const cursor = await store.getLastProcessedBlock();
+    const lag = cursor == null ? head : Math.max(0, head - cursor);
+    await store.noteBlockLag(lag);
+    await syncRpcCounters(store);
+    rpcDownSince = null;
+    if (rpcDownAlerted) {
+      rpcDownAlerted = false;
+      await clearAdminCondition(bot, "rpc-down", "Flare RPC is responding again.");
+    }
+    const lagThreshold = Number(process.env.BLOCK_LAG_ALERT_BLOCKS || 400);
+    if (lag > lagThreshold) {
+      await notifyAdmin(
+        bot,
+        "block-lag",
+        `Flare watcher lag is ${lag} blocks (head ${head}, cursor ${cursor}).`
+      );
+    }
+    return { ok: true, head, last: cursor, lag, capped: range.capped };
   } catch (err) {
-    console.error("Transaction poll failed:", err);
+    log.error("transaction poll failed", { error: err.message, code: err.code || null });
+    try {
+      await store.bumpCounter("errors", 1);
+      await syncRpcCounters(store);
+    } catch (countErr) {
+      log.error("failed to record poll error", { error: countErr.message });
+    }
+    if (!rpcDownSince) {
+      rpcDownSince = Date.now();
+    }
+    const downFor = Date.now() - rpcDownSince;
+    const threshold = Number(process.env.RPC_DOWN_ALERT_MS || 5 * 60 * 1000);
+    if (downFor >= threshold) {
+      rpcDownAlerted = true;
+      await notifyAdmin(
+        bot,
+        "rpc-down",
+        `Flare RPC has been failing for ${Math.round(downFor / 60000)} min. Latest error: ${err.message}`
+      );
+    }
+    return { ok: false, error: err };
   } finally {
     pollInProgress = false;
   }
 }
 
-function schedulePoll() {
-  checkTransactions().finally(() => {
-    setTimeout(schedulePoll, POLL_INTERVAL_MS);
+async function replayRange(options) {
+  const call = options.rpcCall || rpcCall;
+  const watches = options.watches || (await options.store.listWatches(options.requesterChatId));
+  const normalized = (watches || []).map((watch) => ({
+    ...watch,
+    chatId: options.requesterChatId,
+  }));
+  const result = await processRange({
+    from: options.from,
+    to: options.to,
+    store: options.store,
+    rpcCall: call,
+    send: options.send,
+    watches: normalized,
+    fetchInternal: options.fetchInternal,
+    getTokenPriceInfo: options.getTokenPriceInfo,
+    getTokenMeta: options.getTokenMeta,
+    replay: true,
+    silent: Boolean(options.silent),
+    requesterChatId: options.requesterChatId,
+    dryRun: false,
+    sleep: options.sleep,
   });
+  return { matched: result.matched };
 }
 
-schedulePoll();
+function startWatcher({ bot, store }) {
+  stopped = false;
+  const interval = () => Number(process.env.POLL_INTERVAL_MS || 30_000);
+
+  async function tick() {
+    if (stopped) {
+      return;
+    }
+    try {
+      await runPoll({ bot, store });
+    } finally {
+      if (!stopped) {
+        timer = setTimeout(tick, interval());
+        timer.unref?.();
+      }
+    }
+  }
+
+  tick();
+}
+
+function stopWatcher() {
+  stopped = true;
+  if (timer) {
+    clearTimeout(timer);
+    timer = null;
+  }
+}
+
+function resetWatcherForTests() {
+  pollInProgress = false;
+  stopped = false;
+  rpcDownSince = null;
+  rpcDownAlerted = false;
+  syncedRpcFailures = 0;
+  syncedRpcFallbacks = 0;
+  if (timer) {
+    clearTimeout(timer);
+    timer = null;
+  }
+}
+
+module.exports = {
+  catchupCap,
+  computeScanRange,
+  processRange,
+  runPoll,
+  replayRange,
+  startWatcher,
+  stopWatcher,
+  isPollInProgress,
+  getWatcherRuntime,
+  resetWatcherForTests,
+};
