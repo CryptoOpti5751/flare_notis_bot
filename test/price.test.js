@@ -11,9 +11,17 @@ const {
     fetchGeckoTerminalPrice,
     getTokenPriceInfo,
     resolvePriceRequest,
+    feedForRequest,
+    setFtsoReaderForTests,
+    setPriceSleepForTests,
+    fetchGeckoTerminalPrices,
     RFLR_PRICE_NOTE,
     RNAT_ADDRESS,
     WFLR_ADDRESS,
+    FXRP_ADDRESS,
+    FLR_USD_FEED,
+    XRP_USD_FEED,
+    GECKO_ACCEPT,
 } = require("../price");
 
 /** Matches flareWatcher.js USD suffix for token transfer lines */
@@ -61,6 +69,7 @@ async function testGeckoTerminalFallbackWhenCoinGeckoMissing() {
         }
         throw new Error(`Unexpected URL: ${url}`);
     }, async () => {
+        setFtsoReaderForTests(async () => null);
         const price = await getTokenPrice(fxrp);
         assert.strictEqual(price, 1.3282362739);
         assert.ok(
@@ -118,6 +127,7 @@ async function testLiveDexOnlyPathViaFallback() {
 
     try {
         resetPriceCacheForTests();
+        setFtsoReaderForTests(async () => null);
         const price = await getTokenPrice(fxrp);
         assert.ok(price != null && price > 0);
         const alertLine = `🪙 Received 1 FXRP${telegramUsdSuffix("1", price)}`;
@@ -147,6 +157,7 @@ async function testRflrResolvesToWflrFeed() {
         }
         throw new Error(`Unexpected URL: ${url}`);
     }, async () => {
+        setFtsoReaderForTests(async () => null);
         const info = await getTokenPriceInfo(RNAT_ADDRESS);
         assert.strictEqual(info.price, 0.0175);
         assert.strictEqual(info.estimatedFromWflr, true);
@@ -187,6 +198,159 @@ async function testNonRflrNotMarkedAsEstimate() {
     });
 }
 
+function feedId(category, name) {
+    const bytes = Buffer.alloc(21);
+    bytes[0] = category;
+    Buffer.from(name, "utf8").copy(bytes, 1);
+    return "0x" + bytes.toString("hex");
+}
+
+async function testFeedIdsMatchFtsoEncoding() {
+    assert.strictEqual(feedId(1, "FLR/USD"), FLR_USD_FEED);
+    assert.strictEqual(feedId(1, "XRP/USD"), XRP_USD_FEED);
+    assert.strictEqual(feedForRequest({ isNative: true }).feedId, FLR_USD_FEED);
+    assert.strictEqual(
+        feedForRequest({ isNative: false, address: FXRP_ADDRESS }).feedId,
+        XRP_USD_FEED
+    );
+    assert.strictEqual(
+        feedForRequest({ isNative: false, address: WFLR_ADDRESS }).feedId,
+        FLR_USD_FEED
+    );
+    assert.strictEqual(
+        feedForRequest({ isNative: false, address: "0x" + "11".repeat(20) }),
+        null
+    );
+}
+
+async function testFtsoUsedBeforeCoinGeckoForFlr() {
+    const calls = [];
+    await withMockedAxiosGet(async () => {
+        throw new Error("HTTP price source should not be called when FTSO hits");
+    }, async () => {
+        setFtsoReaderForTests(async (id) => {
+            calls.push(id);
+            return { price: 0.0125 };
+        });
+        const info = await getTokenPriceInfo(null, true);
+        assert.strictEqual(info.price, 0.0125);
+        assert.strictEqual(info.source, "ftso");
+        assert.strictEqual(info.sourceLabel, "FTSO");
+        assert.strictEqual(info.estimatedFromWflr, false);
+        assert.deepStrictEqual(calls, [FLR_USD_FEED]);
+        assert.strictEqual(telegramUsdSuffix("2", info.price), " (~$0.03 USD)");
+    });
+}
+
+async function testFtsoFailureFallsThroughToCoinGeckoThenDex() {
+    const fxrp = FXRP_ADDRESS;
+    const calls = [];
+    await withMockedAxiosGet(async (url, config) => {
+        calls.push({ url, headers: config?.headers });
+        if (url.includes("coingecko.com")) {
+            return { data: {} };
+        }
+        if (url.includes("/tokens/multi/")) {
+            return {
+                data: {
+                    data: [
+                        {
+                            attributes: {
+                                address: fxrp,
+                                price_usd: "0.77",
+                            },
+                        },
+                    ],
+                },
+            };
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+    }, async () => {
+        setFtsoReaderForTests(async () => {
+            throw new Error("ftso down");
+        });
+        const info = await getTokenPriceInfo(fxrp);
+        assert.strictEqual(info.price, 0.77);
+        assert.strictEqual(info.sourceLabel, "DEX");
+        assert.ok(calls.some((call) => call.url.includes("coingecko.com")));
+        assert.ok(calls.some((call) => call.url.includes("/tokens/multi/")));
+        assert.ok(
+            calls.findIndex((call) => call.url.includes("coingecko.com")) <
+                calls.findIndex((call) => call.url.includes("geckoterminal.com"))
+        );
+        const gecko = calls.find((call) => call.url.includes("geckoterminal.com"));
+        assert.strictEqual(gecko.headers.Accept, GECKO_ACCEPT);
+    });
+}
+
+async function testCoinGecko429Backoff() {
+    const slept = [];
+    let hits = 0;
+    setPriceSleepForTests(async (ms) => {
+        slept.push(ms);
+    });
+    await withMockedAxiosGet(async (url) => {
+        if (!url.includes("coingecko.com")) {
+            throw new Error(`Unexpected URL: ${url}`);
+        }
+        hits += 1;
+        if (hits === 1) {
+            const err = new Error("429");
+            err.response = {
+                status: 429,
+                headers: { "retry-after": "0" },
+            };
+            throw err;
+        }
+        return { data: { "flare-networks": { usd: 0.2 } } };
+    }, async () => {
+        setFtsoReaderForTests(async () => null);
+        setPriceSleepForTests(async (ms) => {
+            slept.push(ms);
+        });
+        const price = await getTokenPrice(null, true);
+        assert.strictEqual(price, 0.2);
+        assert.deepStrictEqual(slept, [0]);
+    });
+}
+
+async function testRflrUsesFtsoFlrFeed() {
+    await withMockedAxiosGet(async () => {
+        throw new Error("rFLR FTSO hit should not call HTTP");
+    }, async () => {
+        setFtsoReaderForTests(async (id) => {
+            assert.strictEqual(id, FLR_USD_FEED);
+            return { price: 0.02 };
+        });
+        const info = await getTokenPriceInfo(RNAT_ADDRESS);
+        assert.strictEqual(info.price, 0.02);
+        assert.strictEqual(info.estimatedFromWflr, true);
+        assert.strictEqual(info.sourceLabel, "FTSO");
+    });
+}
+
+async function testGeckoTerminalBatch() {
+    const a = "0x" + "11".repeat(20);
+    const b = "0x" + "22".repeat(20);
+    await withMockedAxiosGet(async (url) => {
+        assert.ok(url.includes("/tokens/multi/"));
+        assert.ok(url.includes(a));
+        assert.ok(url.includes(b));
+        return {
+            data: {
+                data: [
+                    { attributes: { address: a, price_usd: "1.5" } },
+                    { attributes: { address: b, price_usd: "2.5" } },
+                ],
+            },
+        };
+    }, async () => {
+        const prices = await fetchGeckoTerminalPrices([a, b, a]);
+        assert.strictEqual(prices.get(a), 1.5);
+        assert.strictEqual(prices.get(b), 2.5);
+    });
+}
+
 async function main() {
     await testGeckoTerminalFallbackWhenCoinGeckoMissing();
     await testCoinGeckoUsedWithoutGeckoTerminalWhenListed();
@@ -194,6 +358,12 @@ async function main() {
     await testLiveDexOnlyPathViaFallback();
     await testRflrResolvesToWflrFeed();
     await testNonRflrNotMarkedAsEstimate();
+    await testFeedIdsMatchFtsoEncoding();
+    await testFtsoUsedBeforeCoinGeckoForFlr();
+    await testFtsoFailureFallsThroughToCoinGeckoThenDex();
+    await testCoinGecko429Backoff();
+    await testRflrUsesFtsoFlrFeed();
+    await testGeckoTerminalBatch();
     console.log("price.test.js: all assertions passed");
 }
 

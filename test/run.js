@@ -1,0 +1,34 @@
+const { spawnSync } = require("child_process");
+const path = require("path");
+
+const tests = [
+  "duplicate-alerts.test.js",
+  "price.test.js",
+  "txDescribe.test.js",
+  "debugTx.test.js",
+  "flareRouters.test.js",
+  "flareLogResolve.test.js",
+  "ftsoProviders.test.js",
+  "dbPath.test.js",
+  "cursor.test.js",
+  "notify.test.js",
+  "incoming.test.js",
+  "replay.test.js",
+  "blockscout.test.js",
+  "commands.test.js",
+  "chainRetry.test.js",
+  "report.test.js",
+  "httpHealth.test.js",
+  "shutdown.test.js",
+];
+
+for (const file of tests) {
+  const result = spawnSync(process.execPath, [path.join(__dirname, file)], {
+    stdio: "inherit",
+  });
+  if (result.status !== 0) {
+    process.exit(result.status || 1);
+  }
+}
+
+console.log(`ran ${tests.length} test files`);

@@ -44,7 +44,14 @@ function indexProviderEntry(byAddress, entry) {
   }
 }
 
-async function loadProviderNameMap(fetcher = axios.get) {
+function defaultFetcher(url, config) {
+  return axios.get(url, {
+    timeout: Number(process.env.HTTP_TIMEOUT_MS || 10_000),
+    ...config,
+  });
+}
+
+async function loadProviderNameMap(fetcher = defaultFetcher) {
   const now = Date.now();
   if (
     providerNameCache.byAddress.size &&
@@ -68,7 +75,7 @@ async function loadProviderNameMap(fetcher = axios.get) {
   return byAddress;
 }
 
-async function resolveProviderNames(addresses, fetcher = axios.get) {
+async function resolveProviderNames(addresses, fetcher = defaultFetcher) {
   if (!addresses?.length) return [];
 
   let byAddress = new Map();
@@ -156,7 +163,7 @@ async function getDelegatedFtsoProviderNames(
   provider,
   poolAddress,
   epochs = [],
-  fetcher = axios.get
+  fetcher = defaultFetcher
 ) {
   const addresses = await getPoolFtsoProviderAddresses(
     provider,

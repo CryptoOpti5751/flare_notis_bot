@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node test/duplicate-alerts.test.js && node test/price.test.js && node test/txDescribe.test.js && node test/debugTx.test.js && node test/flareRouters.test.js && node test/flareLogResolve.test.js && node test/ftsoProviders.test.js"
+    "test": "node test/run.js"
   },
   "repository": {
     "type": "git",
@@ -19,10 +19,17 @@
   },
   "homepage": "https://github.com/CryptoOpti5751/flare_notis_bot#readme",
   "dependencies": {
-    "axios": "^1.21.0",
+    "axios": "^1.22.0",
     "dotenv": "^18.0.9",
     "ethers": "^6.17.0",
     "node-telegram-bot-api": "^0.67.0",
     "sqlite3": "^6.0.1"
+  },
+  "overrides": {
+    "ws": "8.23.2",
+    "qs": "6.17.2",
+    "request": {
+      "form-data": "2.5.7"
+    }
   }
 }

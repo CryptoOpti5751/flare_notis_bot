@@ -1,0 +1,189 @@
+const log = require("./log");
+const { sleep, isDryRun } = require("./util");
+const { RFLR_PRICE_NOTE } = require("./price");
+
+function formatUtcStamp(unixSeconds) {
+  const date = new Date(Number(unixSeconds) * 1000);
+  const day = date.toLocaleDateString("en-US", { timeZone: "UTC" });
+  const time = date.toLocaleTimeString("en-US", {
+    timeZone: "UTC",
+    hour12: false,
+  });
+  return {
+    date: `${day} UTC`,
+    time: `${time} UTC`,
+  };
+}
+
+function telegramRetryAfterSeconds(err) {
+  const body = err?.response?.body || err?.response?.data;
+  const direct = body?.parameters?.retry_after;
+  if (direct != null && Number.isFinite(Number(direct))) {
+    return Number(direct);
+  }
+  const description = body?.description || err?.message || "";
+  const match = String(description).match(/retry after (\d+)/i);
+  return match ? Number(match[1]) : null;
+}
+
+function isRetryableSendError(err) {
+  if (telegramRetryAfterSeconds(err) != null) {
+    return true;
+  }
+  const status = Number(err?.response?.statusCode || err?.response?.status || 0);
+  if (status === 429 || status >= 500) {
+    return true;
+  }
+  return /ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network/i.test(
+    String(err?.message || "")
+  );
+}
+
+async function sendWithRetry(send, options = {}) {
+  const maxAttempts = options.maxAttempts ?? 4;
+  const sleepFn = options.sleep || sleep;
+  let delay = options.initialDelayMs ?? 1000;
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await send();
+    } catch (err) {
+      lastErr = err;
+      const retryAfter = telegramRetryAfterSeconds(err);
+      const retryable = retryAfter != null || isRetryableSendError(err);
+      if (!retryable || attempt === maxAttempts) {
+        throw err;
+      }
+      const wait = retryAfter != null ? retryAfter * 1000 : delay;
+      log.warn("telegram send retry", {
+        attempt,
+        waitMs: wait,
+        error: err.message,
+      });
+      await sleepFn(wait);
+      delay = Math.min(delay * 2, 30_000);
+    }
+  }
+  throw lastErr;
+}
+
+function formatAlertMessage({
+  activity,
+  tokenTransfers,
+  watch,
+  tx,
+  blockTimestamp,
+  prices,
+  replay = false,
+}) {
+  const stamp = formatUtcStamp(blockTimestamp);
+  let message = "";
+  if (replay) {
+    message += "🔁 Replay\n";
+  }
+  message += "🚨 Flare Transaction Alert\n\n";
+  message += `📋 Activity: ${activity.summary}`;
+  if (activity.detail) {
+    for (const line of String(activity.detail).split("\n")) {
+      if (line) {
+        message += `\n   ${line}`;
+      }
+    }
+  }
+  message += "\n\n";
+  message += `📅 Date: ${stamp.date}\n`;
+  message += `⏰ Time: ${stamp.time}\n`;
+  message += `🔗 Tx: ${tx.hash}\n\n`;
+
+  const watchedDisplay = watch.nickname
+    ? `${watch.nickname} (${watch.address})`
+    : watch.address;
+
+  let usedRflrWflrEstimate = false;
+  for (const transfer of tokenTransfers) {
+    const direction = transfer.to === watch.address.toLowerCase() ? "Received" : "Sent";
+    const sendDisplay =
+      transfer.from === watch.address.toLowerCase() ? watchedDisplay : transfer.from;
+    const receiveDisplay =
+      transfer.to === watch.address.toLowerCase() ? watchedDisplay : transfer.to;
+    const priceInfo = prices?.get(transfer) || null;
+    let usdValue = "";
+    if (priceInfo?.price) {
+      const value = (parseFloat(transfer.amount) * priceInfo.price).toFixed(2);
+      usdValue = ` (~$${value} USD)`;
+      if (priceInfo.sourceLabel) {
+        usdValue += ` (${priceInfo.sourceLabel})`;
+      }
+      if (priceInfo.estimatedFromWflr) {
+        usedRflrWflrEstimate = true;
+      }
+    }
+    message += `🪙 ${direction} ${transfer.amount} ${transfer.symbol}${usdValue}\n`;
+    message += `📤 Send Address: ${sendDisplay}\n`;
+    message += `📥 Receive Address: ${receiveDisplay}\n\n`;
+  }
+
+  if (usedRflrWflrEstimate) {
+    message += `ℹ️ ${RFLR_PRICE_NOTE}\n`;
+  }
+  return message;
+}
+
+/**
+ * Live path: claim, send with retries, mark sent.
+ * A failed send leaves the claim unsent and throws so the cursor stays put.
+ * Replay does not touch the dedupe table and only messages the requester.
+ */
+async function deliverAlert({
+  store,
+  send,
+  chatId,
+  txHash,
+  text,
+  replay = false,
+  silent = false,
+  dryRun = isDryRun(),
+  sleepFn,
+}) {
+  if (replay) {
+    if (silent) {
+      return { status: "suppressed" };
+    }
+    if (dryRun) {
+      log.info("dry run replay", { chatId: String(chatId), txHash });
+      return { status: "dry_run" };
+    }
+    await sendWithRetry(() => send(chatId, text), { sleep: sleepFn });
+    return { status: "sent" };
+  }
+
+  const claimed = await store.claimNotification(chatId, txHash);
+  if (!claimed) {
+    return { status: "duplicate" };
+  }
+  try {
+    if (dryRun) {
+      log.info("dry run alert", { chatId: String(chatId), txHash });
+    } else {
+      await sendWithRetry(() => send(chatId, text), { sleep: sleepFn });
+    }
+    await store.markNotificationSent(chatId, txHash);
+    return { status: dryRun ? "dry_run" : "sent" };
+  } catch (err) {
+    log.error("alert send failed; leaving notification unsent", {
+      chatId: String(chatId),
+      txHash,
+      error: err.message,
+    });
+    throw err;
+  }
+}
+
+module.exports = {
+  formatUtcStamp,
+  telegramRetryAfterSeconds,
+  isRetryableSendError,
+  sendWithRetry,
+  formatAlertMessage,
+  deliverAlert,
+};
