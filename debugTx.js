@@ -52,6 +52,14 @@ function formatDebugMessage({
   lines.push(`📤 From: ${tx.from}`);
   lines.push(`📥 To: ${tx.to || "(contract creation)"}`);
 
+  const fromMatch = tx.from?.toLowerCase() === watchAddress?.toLowerCase();
+  const toMatch = tx.to?.toLowerCase() === watchAddress?.toLowerCase();
+  if (watchAddress && !fromMatch && !toMatch) {
+    lines.push(
+      "📥 Match: Transfer log or internal call (tx.from/tx.to is not the watch address)"
+    );
+  }
+
   if (selector) {
     lines.push(`🧩 Selector: ${selector}`);
   }

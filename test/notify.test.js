@@ -1,0 +1,142 @@
+const assert = require("assert");
+const { openStore } = require("../db");
+const { deliverAlert, sendWithRetry, formatUtcStamp, formatAlertMessage } = require("../notify");
+
+function retryAfterError(seconds) {
+  const err = new Error(`Too Many Requests: retry after ${seconds}`);
+  err.response = {
+    statusCode: 429,
+    body: {
+      description: err.message,
+      parameters: { retry_after: seconds },
+    },
+  };
+  return err;
+}
+
+async function testSendRetries429ThenMarksSent() {
+  const store = await openStore(":memory:");
+  const slept = [];
+  let attempts = 0;
+  const sent = [];
+  const result = await deliverAlert({
+    store,
+    chatId: "7",
+    txHash: "0xabc",
+    text: "hello",
+    dryRun: false,
+    sleepFn: async (ms) => {
+      slept.push(ms);
+    },
+    send: async (chatId, text) => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw retryAfterError(0);
+      }
+      sent.push({ chatId, text });
+    },
+  });
+  assert.strictEqual(result.status, "sent");
+  assert.deepStrictEqual(slept, [0]);
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(await store.claimNotification("7", "0xabc"), false);
+
+  const again = await deliverAlert({
+    store,
+    chatId: "7",
+    txHash: "0xabc",
+    text: "hello",
+    dryRun: false,
+    send: async () => {
+      throw new Error("should not send a duplicate");
+    },
+  });
+  assert.strictEqual(again.status, "duplicate");
+  await store.close();
+}
+
+async function testFailedSendStaysUnsent() {
+  const store = await openStore(":memory:");
+  const err = new Error("Bad Request");
+  err.response = { statusCode: 400, body: { description: "Bad Request" } };
+  await assert.rejects(() =>
+    deliverAlert({
+      store,
+      chatId: "7",
+      txHash: "0xdef",
+      text: "hello",
+      dryRun: false,
+      send: async () => {
+        throw err;
+      },
+    })
+  );
+  assert.strictEqual(await store.claimNotification("7", "0xdef"), true);
+  await store.close();
+}
+
+async function testRetryAfterIsHonoured() {
+  const slept = [];
+  let attempts = 0;
+  await sendWithRetry(
+    async () => {
+      attempts += 1;
+      if (attempts < 3) {
+        throw retryAfterError(2);
+      }
+    },
+    {
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+    }
+  );
+  assert.strictEqual(attempts, 3);
+  assert.deepStrictEqual(slept, [2000, 2000]);
+}
+
+async function testUtcStampAndAlertShape() {
+  const stamp = formatUtcStamp(1_700_000_000);
+  assert.ok(stamp.date.endsWith("UTC"));
+  assert.ok(stamp.time.endsWith("UTC"));
+  assert.ok(stamp.date.includes("11/14/2023"));
+  assert.ok(stamp.time.includes("22:13:20"));
+
+  const transfer = {
+    symbol: "FLR",
+    amount: "2",
+    from: "0x" + "aa".repeat(20),
+    to: "0x" + "bb".repeat(20),
+  };
+  const prices = new Map([
+    [transfer, { price: 0.5, sourceLabel: "FTSO", estimatedFromWflr: false }],
+  ]);
+  const text = formatAlertMessage({
+    activity: { summary: "Received native FLR" },
+    tokenTransfers: [transfer],
+    watch: { address: transfer.to, nickname: "wallet_one" },
+    tx: { hash: "0x" + "ab".repeat(32) },
+    blockTimestamp: 1_700_000_000,
+    prices,
+  });
+  assert.ok(text.startsWith("🚨 Flare Transaction Alert\n"));
+  assert.ok(text.includes("📋 Activity: Received native FLR"));
+  assert.ok(text.includes("📅 Date: 11/14/2023 UTC"));
+  assert.ok(text.includes("⏰ Time: 22:13:20 UTC"));
+  assert.ok(text.includes("🪙 Received 2 FLR (~$1.00 USD) (FTSO)"));
+  assert.ok(text.includes("📤 Send Address:"));
+  assert.ok(text.includes("📥 Receive Address: wallet_one"));
+}
+
+async function main() {
+  await testSendRetries429ThenMarksSent();
+  await testFailedSendStaysUnsent();
+  await testRetryAfterIsHonoured();
+  await testUtcStampAndAlertShape();
+  console.log("notify.test.js: all assertions passed");
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
