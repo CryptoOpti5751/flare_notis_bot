@@ -94,6 +94,35 @@ function parseTransferLog(log) {
   }
 }
 
+/**
+ * Flare JSON-RPC returns full txs from eth_getBlockByNumber(_, true), but ethers v6
+ * getBlock still leaves transactions as hashes. Hydrate before native-FLR detection.
+ */
+async function hydrateBlockTransactions(block, rpcCall) {
+  if (!block?.transactions?.length) {
+    return block;
+  }
+  if (typeof block.transactions[0] !== "string") {
+    return block;
+  }
+  const transactions = [];
+  for (const hash of block.transactions) {
+    const txHash = String(hash).toLowerCase();
+    const tx = await rpcCall((provider) => provider.getTransaction(txHash));
+    if (!tx) {
+      continue;
+    }
+    transactions.push({
+      hash: String(tx.hash).toLowerCase(),
+      from: tx.from ? String(tx.from).toLowerCase() : null,
+      to: tx.to ? String(tx.to).toLowerCase() : null,
+      value: typeof tx.value === "bigint" ? tx.value : BigInt(tx.value || 0),
+      data: tx.data || "0x",
+    });
+  }
+  return { ...block, transactions };
+}
+
 function normalizeBlockTx(item) {
   if (!item || typeof item === "string") {
     return null;
@@ -278,5 +307,6 @@ module.exports = {
   parseTransferLog,
   normalizeBlockTx,
   legacyFromToMatch,
+  hydrateBlockTransactions,
   alertsForBlock,
 };
