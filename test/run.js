@@ -20,6 +20,7 @@ const tests = [
   "report.test.js",
   "httpHealth.test.js",
   "shutdown.test.js",
+  "hydrateBlock.test.js",
 ];
 
 for (const file of tests) {
