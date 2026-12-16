@@ -4,7 +4,12 @@ const { rpcCall, getRpcStatus } = require("./chain");
 const { getTokenMeta } = require("./txParse");
 const { describeTransaction } = require("./txDescribe");
 const { enrichFtsoClaimActivity } = require("./ftsoProviders");
-const { fetchTransferLogs, alertsForBlock, uniqueAddresses } = require("./scan");
+const {
+  fetchTransferLogs,
+  alertsForBlock,
+  uniqueAddresses,
+  hydrateBlockTransactions,
+} = require("./scan");
 const { fetchInternalTransfers } = require("./blockscout");
 const { formatAlertMessage, deliverAlert } = require("./notify");
 const getPrice = require("./price");
@@ -182,12 +187,13 @@ async function processRange(deps) {
     if (deps.shouldStop && deps.shouldStop()) {
       break;
     }
-    const block = await call((provider) => provider.getBlock(blockNumber, true));
+    let block = await call((provider) => provider.getBlock(blockNumber, true));
     if (!block) {
       const err = new Error(`Block ${blockNumber} unavailable`);
       err.code = "NULL_BLOCK";
       throw err;
     }
+    block = await hydrateBlockTransactions(block, call);
     const blockLogs = logs.filter((entry) => Number(entry.blockNumber) === blockNumber);
     const alerts = alertsForBlock({
       blockNumber,
