@@ -12,6 +12,7 @@ const HELP_TEXT =
   "/watch <address> [nickname] — track a wallet\n" +
   "/unwatch <address> — stop tracking\n" +
   "/list — your watched wallets\n" +
+  "/claimwatches — merge watches from other chats into this chat (dedupes)\n" +
   "/status — cursor, lag, RPC, prices\n" +
   "/health — one RPC check and one FLR price check\n" +
   "/debugtx <txHash> [watchAddress] — classify a tx (no alert)\n" +
@@ -157,14 +158,7 @@ function registerCommands(bot, { store }) {
     await bot.sendMessage(chatId, `❌ Stopped watching ${address}`);
   }));
 
-  bot.onText(/\/list/, guard(bot, async (msg) => {
-    const chatId = msg.chat.id;
-    const watches = await store.listWatches(chatId);
-    if (!watches.length) {
-      await bot.sendMessage(chatId, "You are not watching any wallets yet.");
-      return;
-    }
-
+  async function sendWatchList(chatId, watches) {
     let message = "📋 *Your Watched Wallets*\n\n";
     watches.forEach((watch, index) => {
       const number = `${index + 1}️⃣`;
@@ -175,7 +169,64 @@ function registerCommands(bot, { store }) {
         message += `${number} ${watch.address}\n\n`;
       }
     });
-    await bot.sendMessage(chatId, message, { parse_mode: "Markdown" });
+    try {
+      await bot.sendMessage(chatId, message, { parse_mode: "Markdown" });
+    } catch (err) {
+      log.warn("list markdown send failed, retrying plain", { error: err.message });
+      const plain = watches
+        .map((watch, index) => {
+          const line = watch.nickname
+            ? `${index + 1}. ${watch.nickname}\n   ${watch.address}`
+            : `${index + 1}. ${watch.address}`;
+          return line;
+        })
+        .join("\n\n");
+      await bot.sendMessage(chatId, `📋 Your watched wallets\n\n${plain}`);
+    }
+  }
+
+  bot.onText(/\/list(?:@\w+)?\b/, guard(bot, async (msg) => {
+    const chatId = msg.chat.id;
+    let watches = await store.listWatches(chatId);
+    if (!watches.length) {
+      const chatIds = await store.distinctWatchChatIds();
+      const others = chatIds.filter((id) => id !== String(chatId).trim());
+      if (others.length) {
+        await bot.sendMessage(
+          chatId,
+          `No wallets are registered for *this* chat, but ${others.length} other chat(s) still have watches in the database (that can cause double alerts).\n\nRun /claimwatches to merge them here and dedupe.`,
+          { parse_mode: "Markdown" }
+        );
+        return;
+      }
+      await bot.sendMessage(chatId, "You are not watching any wallets yet.");
+      return;
+    }
+    await sendWatchList(chatId, watches);
+  }));
+
+  bot.onText(/\/claimwatches(?:@\w+)?\b/, guard(bot, async (msg) => {
+    const chatId = String(msg.chat.id).trim();
+    const before = await store.listWatches(chatId);
+    const chats = await store.distinctWatchChatIds();
+    if (chats.length <= 1 && chats[0] === chatId) {
+      await bot.sendMessage(
+        chatId,
+        before.length
+          ? `All ${before.length} wallet(s) are already registered for this chat.`
+          : "No watches to claim."
+      );
+      return;
+    }
+    const { count } = await store.mergeAllWatchesIntoChat(chatId);
+    await bot.sendMessage(
+      chatId,
+      `✅ Merged watches into this chat. You now have ${count} unique wallet(s) here (duplicate addresses across chats were removed).`
+    );
+    const watches = await store.listWatches(chatId);
+    if (watches.length) {
+      await sendWatchList(chatId, watches);
+    }
   }));
 
   bot.onText(/\/debugtx (.+)/, guard(bot, async (msg, match) => {
@@ -206,7 +257,11 @@ function registerCommands(bot, { store }) {
       `Last alert: ${
         lastAlert ? `${new Date(Number(lastAlert)).toISOString()} UTC` : "none"
       }`,
-      `Watches: ${watches.length}`,
+      `Your watches (this chat): ${await store.countWatches(chatId)}`,
+      `Total watches (all chats): ${watches.length}`,
+      `Watch chat ids in DB: ${
+        (await store.distinctWatchChatIds()).length
+      }`,
       `Price sources: ${priceHealthText(getPriceSourceHealth())}`,
       `Uptime: ${formatDuration(Math.floor((Date.now() - runtime.startedAt) / 1000))}`,
     ];
