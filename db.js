@@ -97,6 +97,120 @@ async function migrate(db) {
       "ALTER TABLE notified_transactions ADD COLUMN sent INTEGER NOT NULL DEFAULT 1"
     );
   }
+
+  await normalizeWatchersTable(db);
+}
+
+function pickPreferredWatch(existing, candidate) {
+  if (!existing) {
+    return candidate;
+  }
+  if (!existing.nickname && candidate.nickname) {
+    return { ...existing, nickname: candidate.nickname };
+  }
+  return existing;
+}
+
+/**
+ * Lowercase addresses, string chatIds, and dedupe (chatId, address) rows.
+ */
+async function normalizeWatchersTable(db) {
+  const rows = await all(
+    db,
+    "SELECT rowid, chatId, address, nickname FROM watchers ORDER BY rowid"
+  );
+  if (!rows.length) {
+    return { changed: false, count: 0 };
+  }
+
+  const byChatAddr = new Map();
+  for (const row of rows) {
+    const chatId = String(row.chatId).trim();
+    const address = String(row.address).toLowerCase();
+    if (!ethersIsAddress(address)) {
+      continue;
+    }
+    const key = `${chatId}\0${address}`;
+    const candidate = { chatId, address, nickname: row.nickname || null };
+    byChatAddr.set(key, pickPreferredWatch(byChatAddr.get(key), candidate));
+  }
+
+  let needsWrite = byChatAddr.size !== rows.length;
+  if (!needsWrite) {
+    for (const row of rows) {
+      const chatId = String(row.chatId).trim();
+      const address = String(row.address).toLowerCase();
+      if (chatId !== String(row.chatId) || address !== String(row.address)) {
+        needsWrite = true;
+        break;
+      }
+    }
+  }
+  if (!needsWrite) {
+    return { changed: false, count: rows.length };
+  }
+
+  await run(db, "DELETE FROM watchers");
+  for (const watch of byChatAddr.values()) {
+    await run(
+      db,
+      "INSERT INTO watchers (chatId, address, nickname) VALUES (?, ?, ?)",
+      [watch.chatId, watch.address, watch.nickname]
+    );
+  }
+  return { changed: true, count: byChatAddr.size };
+}
+
+function ethersIsAddress(address) {
+  return /^0x[0-9a-f]{40}$/i.test(String(address || ""));
+}
+
+/**
+ * Move every watch row into one chat, keeping one row per address (best nickname).
+ */
+async function mergeAllWatchesIntoChat(db, targetChatId) {
+  const target = String(targetChatId).trim();
+  const rows = await all(
+    db,
+    "SELECT chatId, address, nickname FROM watchers ORDER BY rowid"
+  );
+  const byAddress = new Map();
+  for (const row of rows) {
+    const address = String(row.address).toLowerCase();
+    if (!ethersIsAddress(address)) {
+      continue;
+    }
+    const candidate = { address, nickname: row.nickname || null };
+    byAddress.set(address, pickPreferredWatch(byAddress.get(address), candidate));
+  }
+  await run(db, "DELETE FROM watchers");
+  for (const watch of byAddress.values()) {
+    await run(
+      db,
+      "INSERT INTO watchers (chatId, address, nickname) VALUES (?, ?, ?)",
+      [target, watch.address, watch.nickname]
+    );
+  }
+  return { count: byAddress.size, chatId: target };
+}
+
+async function maybeConsolidateWatchesToAdmin(api, getState, setState) {
+  if (await getState("watches_consolidated_v2")) {
+    return { skipped: true, reason: "already_done" };
+  }
+  const admin = String(process.env.ADMIN_CHAT_ID || "").trim();
+  if (!admin) {
+    return { skipped: true, reason: "no_admin" };
+  }
+  const distinct = await api.distinctWatchChatIds();
+  if (distinct.length <= 1) {
+    await setState("watches_consolidated_v2", "1");
+    return { skipped: true, reason: "single_chat" };
+  }
+  const result = await api.mergeAllWatchesIntoChat(admin);
+  await setState("watches_consolidated_v2", "1");
+  log.info("consolidated watches onto admin chat", result);
+  return { merged: true, ...result };
 }
 
 function maybeCopyLocalDb(dbPath) {
@@ -141,29 +255,53 @@ function createApi(db) {
     db,
 
     async addWatch(chatId, address, nickname = null) {
+      const normalized = String(address).toLowerCase();
       const result = await run(
         db,
         "INSERT OR IGNORE INTO watchers (chatId, address, nickname) VALUES (?, ?, ?)",
-        [String(chatId), address, nickname]
+        [String(chatId).trim(), normalized, nickname]
       );
+      if (result.changes === 0 && nickname) {
+        await run(
+          db,
+          `UPDATE watchers SET nickname = ?
+           WHERE chatId = ? AND address = ? AND (nickname IS NULL OR nickname = '')`,
+          [nickname, String(chatId).trim(), normalized]
+        );
+      }
       return { added: result.changes === 1 };
     },
 
     async removeWatch(chatId, address) {
+      const normalized = String(address).toLowerCase();
       const result = await run(
         db,
-        "DELETE FROM watchers WHERE chatId = ? AND address = ?",
-        [String(chatId), address]
+        "DELETE FROM watchers WHERE chatId = ? AND lower(address) = ?",
+        [String(chatId).trim(), normalized]
       );
       return { removed: result.changes > 0 };
     },
 
     async listWatches(chatId) {
+      const id = String(chatId).trim();
       return all(
         db,
-        "SELECT address, nickname FROM watchers WHERE chatId = ? ORDER BY rowid",
-        [String(chatId)]
+        "SELECT address, nickname FROM watchers WHERE trim(chatId) = ? ORDER BY rowid",
+        [id]
       );
+    },
+
+    async distinctWatchChatIds() {
+      const rows = await all(db, "SELECT DISTINCT trim(chatId) AS chatId FROM watchers");
+      return rows.map((row) => String(row.chatId));
+    },
+
+    async mergeAllWatchesIntoChat(targetChatId) {
+      return mergeAllWatchesIntoChat(db, targetChatId);
+    },
+
+    async consolidateWatchesToAdminIfNeeded() {
+      return maybeConsolidateWatchesToAdmin(this, getState, setState);
     },
 
     async countWatches(chatId) {
@@ -403,7 +541,13 @@ async function openStore(filename = resolveDbPath()) {
 
   await migrate(db);
   log.info("sqlite database opened", { path: filename });
-  return createApi(db);
+  const api = createApi(db);
+  try {
+    await api.consolidateWatchesToAdminIfNeeded();
+  } catch (err) {
+    log.error("watch consolidation failed", { error: err.message });
+  }
+  return api;
 }
 
 let defaultStore = null;
@@ -427,4 +571,6 @@ module.exports = {
   setDefaultStore,
   getDefaultStore,
   createApi,
+  normalizeWatchersTable,
+  mergeAllWatchesIntoChat,
 };
