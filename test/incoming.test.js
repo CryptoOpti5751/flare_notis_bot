@@ -1,6 +1,7 @@
 const assert = require("assert");
 const { openStore } = require("../db");
 const { erc20Iface, getTokenMeta, clearTokenMetaCache } = require("../txParse");
+const { RNAT_ADDRESS } = require("../price");
 const {
   TRANSFER_TOPIC,
   fetchTransferLogs,
@@ -120,6 +121,21 @@ async function testProcessRangeSendsIncomingAlert() {
   await store.close();
 }
 
+async function testRnatSymbolWhenMetadataCallFails() {
+  clearTokenMetaCache();
+  const provider = {
+    async call() {
+      const err = new Error("execution reverted");
+      err.code = "CALL_EXCEPTION";
+      throw err;
+    },
+  };
+  const meta = await getTokenMeta(RNAT_ADDRESS, provider);
+  assert.strictEqual(meta.symbol, "rFLR");
+  assert.strictEqual(meta.decimals, 18);
+  clearTokenMetaCache();
+}
+
 async function testMetadataFallbackDoesNotDropTransfer() {
   clearTokenMetaCache();
   const provider = {
@@ -155,6 +171,7 @@ async function main() {
   await testLogFilterUsesBothTopics();
   await testIncomingTransferIgnoredByFromToMatch();
   await testProcessRangeSendsIncomingAlert();
+  await testRnatSymbolWhenMetadataCallFails();
   await testMetadataFallbackDoesNotDropTransfer();
   console.log("incoming.test.js: all assertions passed");
 }
