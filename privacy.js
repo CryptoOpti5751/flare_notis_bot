@@ -34,6 +34,25 @@ function showGlobalBotMetrics(chatId, env = process.env) {
   return isAdminChat(chatId, env);
 }
 
+function dmOnlyEnabled(env = process.env) {
+  return truthyEnv("DM_ONLY", env);
+}
+
+function isPrivateTelegramChat(chat) {
+  return Boolean(chat && String(chat.type) === "private");
+}
+
+/** When DM_ONLY is set, commands from groups/channels are rejected. */
+function allowCommandInChat(msg, env = process.env) {
+  if (!dmOnlyEnabled(env)) {
+    return true;
+  }
+  return isPrivateTelegramChat(msg?.chat);
+}
+
+const DM_ONLY_REPLY =
+  "This bot only works in a private chat. Open a direct message with me and use commands there (not in a group).";
+
 function buildHelpText(chatId, env = process.env) {
   const lines = [
     "👋 Flare wallet alerts",
@@ -63,6 +82,10 @@ module.exports = {
   allowConsolidateWatchesToAdmin,
   allowClaimWatches,
   showGlobalBotMetrics,
+  dmOnlyEnabled,
+  isPrivateTelegramChat,
+  allowCommandInChat,
+  DM_ONLY_REPLY,
   buildHelpText,
   truthyEnv,
 };

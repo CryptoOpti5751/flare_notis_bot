@@ -49,6 +49,7 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | `DRY_RUN` | no | `1` / `true` logs alerts instead of sending them, and still marks them sent. |
 | `MAX_WATCHES_PER_CHAT` | no | Cap on `/watch`. Unset means no cap. |
 | `WATCH_CHAT_ALLOWLIST` | no | Comma-separated chat ids allowed to `/watch`. Unset means every chat. |
+| `DM_ONLY` | no | `true` / `1` — reject commands from groups and supergroups; only private chats with the bot. Recommended for public bots. |
 | `MAX_BLOCKS_PER_POLL` | no | Catch-up cap per poll. Default `100`. |
 | `POLL_INTERVAL_MS` | no | Delay between polls when the cursor is at chain head. Default `30000` (30s). Lower values (for example `8000`) reduce alert latency but increase RPC load. Minimum `500`. |
 | `POLL_CATCHUP_INTERVAL_MS` | no | Delay between polls while the cursor is still behind head (`lag > 0` or range capped). Default `2000` (2s), capped by `POLL_INTERVAL_MS` when unset. |
@@ -114,7 +115,8 @@ Copy an existing `watchers.db` onto the volume before changing `DB_PATH`, or the
 - **`/status`** shows global watch counts only to `ADMIN_CHAT_ID`; other users see only their own watch count.
 - **`ADMIN_CHAT_ID` is safe to keep** for RPC/lag alerts and weekly stats (no user addresses). It does not expose user data by itself.
 - You (the host) can still read `watchers.db` on the server; do not share that file or Railway volume access.
-- Tell users to use the bot in a **private DM**, not a shared group, unless they intend to share alerts with that group.
+- Set **`DM_ONLY=true`** so commands only work in a private chat (groups get a short “use DM” reply). Pair with BotFather **`/setjoingroups` → Disable** so the bot cannot be added to groups at all.
+- Tell users to message the bot in a **private DM**, not a shared group, unless they intend to share alerts with that group.
 
 ## Deploy checklist
 

@@ -8,7 +8,9 @@ const { replayRange, getWatcherRuntime } = require("./flareWatcher");
 const { formatDuration, isDryRun } = require("./util");
 const {
   allowClaimWatches,
+  allowCommandInChat,
   buildHelpText,
+  DM_ONLY_REPLY,
   showGlobalBotMetrics,
 } = require("./privacy");
 
@@ -71,7 +73,15 @@ function priceHealthText(health) {
 function guard(bot, handler) {
   return (msg, match) => {
     Promise.resolve()
-      .then(() => handler(msg, match))
+      .then(async () => {
+        if (!allowCommandInChat(msg)) {
+          if (msg?.chat?.id != null) {
+            await bot.sendMessage(msg.chat.id, DM_ONLY_REPLY);
+          }
+          return;
+        }
+        return handler(msg, match);
+      })
       .catch((err) => {
         log.error("command failed", {
           error: err.message,
