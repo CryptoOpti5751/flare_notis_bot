@@ -46,7 +46,10 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | `ADMIN_CHAT_ID` | recommended | Receives throttled failure alerts and the weekly report. Does **not** expose other users' wallet lists via Telegram commands. |
 | `HEARTBEAT_URL` | no | GET this URL about once a minute (healthchecks.io style). |
 | `DRY_RUN` | no | `1` / `true` logs alerts instead of sending them, and still marks them sent. |
-| `MAX_WATCHES_PER_CHAT` | no | Cap on `/watch`. Unset means no cap. |
+| `MAX_WATCHES_PER_CHAT` | no | Cap on `/watch`. Unset means no cap. For a public bot, consider `10`–`25`. |
+| `SHOW_GLOBAL_BOT_METRICS` | no | `true` only if you want global watch/chat counts in admin `/status`. Default off. |
+| `NOTIFICATION_RETENTION_DAYS` | no | Delete **sent** dedupe rows older than this (default `90`). Set `0` to disable pruning. |
+| `NOTIFICATION_PRUNE_INTERVAL_MS` | no | Min time between retention prunes. Default `3600000` (1 hour). |
 | `WATCH_CHAT_ALLOWLIST` | no | Comma-separated chat ids allowed to `/watch`. Unset means every chat. |
 | `DM_ONLY` | no | `true` / `1` — reject commands from groups and supergroups; only private chats with the bot. Recommended for public bots. |
 | `MAX_BLOCKS_PER_POLL` | no | Catch-up cap per poll. Default `100`. |
@@ -71,7 +74,9 @@ If `DB_PATH` and `WATCHERS_DB_PATH` are both unset, the bot uses `./watchers.db`
 
 ## What gets stored
 
-`watchers`, `notified_transactions` (a row is claimed before send and marked sent only after Telegram accepts it, or after a dry-run log), `bot_state` (last processed block and report counters), and a single-row instance lock.
+`watchers` (chat id, address, optional nickname), `notified_transactions` (per-chat dedupe; sent rows are pruned after `NOTIFICATION_RETENTION_DAYS`), `bot_state` (cursor, report counters, prune timestamps), and a single-row instance lock. Users can run `/forget` to delete their watches and dedupe rows for this chat.
+
+Logs redact wallet addresses and Telegram chat ids in structured fields (RPC tokens still redacted from env).
 
 The first poll with an empty cursor starts at the current head. It does not backfill history. After that, a restart continues from the saved block, at most `MAX_BLOCKS_PER_POLL` blocks per poll.
 
@@ -109,7 +114,8 @@ Copy an existing `watchers.db` onto the volume before changing `DB_PATH`, or the
 ## User privacy (public bot)
 
 - Each Telegram chat only sees its own watches via `/list` and only receives alerts for wallets it registered with `/watch`.
-- **`/status`** shows global watch counts only to `ADMIN_CHAT_ID`; other users see only their own watch count.
+- **`/forget`** removes all watches and notification history for the current chat only.
+- **`/status`** shows global watch counts only when `SHOW_GLOBAL_BOT_METRICS=true` and only to `ADMIN_CHAT_ID`; other users see only their own watch count.
 - **`ADMIN_CHAT_ID` is safe to keep** for RPC/lag alerts and weekly stats (no user addresses). It does not expose user data by itself.
 - You (the host) can still read `watchers.db` on the server; do not share that file or Railway volume access.
 - Set **`DM_ONLY=true`** so commands only work in a private chat (groups get a short “use DM” reply). Pair with BotFather **`/setjoingroups` → Disable** so the bot cannot be added to groups at all.

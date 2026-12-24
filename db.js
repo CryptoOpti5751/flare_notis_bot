@@ -238,6 +238,33 @@ function createApi(db) {
       return { removed: result.changes > 0 };
     },
 
+    async clearChatData(chatId) {
+      const id = String(chatId).trim();
+      const watches = await run(db, "DELETE FROM watchers WHERE trim(chatId) = ?", [id]);
+      const notifications = await run(
+        db,
+        "DELETE FROM notified_transactions WHERE trim(chatId) = ?",
+        [id]
+      );
+      return {
+        watchesRemoved: watches.changes,
+        notificationsRemoved: notifications.changes,
+      };
+    },
+
+    async pruneSentNotificationsBefore(cutoffMs) {
+      const cutoff = Number(cutoffMs);
+      if (!Number.isFinite(cutoff)) {
+        return { removed: 0 };
+      }
+      const result = await run(
+        db,
+        "DELETE FROM notified_transactions WHERE sent = 1 AND notifiedAt < ?",
+        [cutoff]
+      );
+      return { removed: result.changes };
+    },
+
     async listWatches(chatId) {
       const id = String(chatId).trim();
       return all(
