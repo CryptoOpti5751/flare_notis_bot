@@ -195,7 +195,11 @@ async function mergeAllWatchesIntoChat(db, targetChatId) {
 }
 
 async function maybeConsolidateWatchesToAdmin(api, getState, setState) {
-  if (await getState("watches_consolidated_v2")) {
+  const { allowConsolidateWatchesToAdmin } = require("./privacy");
+  if (!allowConsolidateWatchesToAdmin()) {
+    return { skipped: true, reason: "consolidation_disabled" };
+  }
+  if ((await getState("watches_consolidated_v2")) === "1") {
     return { skipped: true, reason: "already_done" };
   }
   const admin = String(process.env.ADMIN_CHAT_ID || "").trim();
@@ -237,6 +241,10 @@ function createApi(db) {
        ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
       [key, String(value)]
     );
+  }
+
+  async function clearState(key) {
+    await run(db, "DELETE FROM bot_state WHERE key = ?", [key]);
   }
 
   async function addCounter(key, delta) {
@@ -406,6 +414,7 @@ function createApi(db) {
 
     getState,
     setState,
+    clearState,
     bumpCounter,
 
     async getReportStats() {

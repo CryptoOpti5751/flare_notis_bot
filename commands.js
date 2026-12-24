@@ -6,18 +6,11 @@ const { getTokenPriceInfo, getPriceSourceHealth } = require("./price");
 const { debugTransaction } = require("./debugTx");
 const { replayRange, getWatcherRuntime } = require("./flareWatcher");
 const { formatDuration, isDryRun } = require("./util");
-
-const HELP_TEXT =
-  "👋 Flare wallet alerts\n\n" +
-  "/watch <address> [nickname] — track a wallet\n" +
-  "/unwatch <address> — stop tracking\n" +
-  "/list — your watched wallets\n" +
-  "/claimwatches — merge watches from other chats into this chat (dedupes)\n" +
-  "/status — cursor, lag, RPC, prices\n" +
-  "/health — one RPC check and one FLR price check\n" +
-  "/debugtx <txHash> [watchAddress] — classify a tx (no alert)\n" +
-  "/replay <block|from-to> [silent] — re-scan blocks to this chat\n" +
-  "/help — show this message";
+const {
+  allowClaimWatches,
+  buildHelpText,
+  showGlobalBotMetrics,
+} = require("./privacy");
 
 function escapeMarkdown(text) {
   return String(text ?? "").replace(/([_*`\[\]])/g, "\\$1");
@@ -98,11 +91,11 @@ function guard(bot, handler) {
 
 function registerCommands(bot, { store }) {
   bot.onText(/\/start/, guard(bot, async (msg) => {
-    await bot.sendMessage(msg.chat.id, HELP_TEXT);
+    await bot.sendMessage(msg.chat.id, buildHelpText(msg.chat.id));
   }));
 
   bot.onText(/\/help/, guard(bot, async (msg) => {
-    await bot.sendMessage(msg.chat.id, HELP_TEXT);
+    await bot.sendMessage(msg.chat.id, buildHelpText(msg.chat.id));
   }));
 
   bot.onText(/\/watch (.+)/, guard(bot, async (msg, match) => {
@@ -189,17 +182,22 @@ function registerCommands(bot, { store }) {
     const chatId = msg.chat.id;
     let watches = await store.listWatches(chatId);
     if (!watches.length) {
-      const chatIds = await store.distinctWatchChatIds();
-      const others = chatIds.filter((id) => id !== String(chatId).trim());
-      if (others.length) {
-        await bot.sendMessage(
-          chatId,
-          `No wallets are registered for *this* chat, but ${others.length} other chat(s) still have watches in the database (that can cause double alerts).\n\nRun /claimwatches to merge them here and dedupe.`,
-          { parse_mode: "Markdown" }
-        );
-        return;
+      if (allowClaimWatches(chatId)) {
+        const chatIds = await store.distinctWatchChatIds();
+        const others = chatIds.filter((id) => id !== String(chatId).trim());
+        if (others.length) {
+          await bot.sendMessage(
+            chatId,
+            `No wallets are registered for *this* chat, but ${others.length} other chat(s) still have watches in the database.\n\nRun /claimwatches to merge them here (operator only).`,
+            { parse_mode: "Markdown" }
+          );
+          return;
+        }
       }
-      await bot.sendMessage(chatId, "You are not watching any wallets yet.");
+      await bot.sendMessage(
+        chatId,
+        "You are not watching any wallets yet.\nUse /watch <address> [nickname] to start."
+      );
       return;
     }
     await sendWatchList(chatId, watches);
@@ -207,6 +205,10 @@ function registerCommands(bot, { store }) {
 
   bot.onText(/\/claimwatches(?:@\w+)?\b/, guard(bot, async (msg) => {
     const chatId = String(msg.chat.id).trim();
+    if (!allowClaimWatches(chatId)) {
+      await bot.sendMessage(chatId, "❌ This command is not available.");
+      return;
+    }
     const before = await store.listWatches(chatId);
     const chats = await store.distinctWatchChatIds();
     if (chats.length <= 1 && chats[0] === chatId) {
@@ -245,7 +247,6 @@ function registerCommands(bot, { store }) {
     const head = await rpcCall((provider) => provider.getBlockNumber());
     const last = await store.getLastProcessedBlock();
     const lag = last == null ? null : Math.max(0, head - last);
-    const watches = await store.getAllWatches();
     const rpc = getRpcStatus();
     const lastAlert = await store.getState("last_alert_at");
     const runtime = getWatcherRuntime();
@@ -259,13 +260,18 @@ function registerCommands(bot, { store }) {
         lastAlert ? `${new Date(Number(lastAlert)).toISOString()} UTC` : "none"
       }`,
       `Your watches (this chat): ${await store.countWatches(chatId)}`,
-      `Total watches (all chats): ${watches.length}`,
-      `Watch chat ids in DB: ${
-        (await store.distinctWatchChatIds()).length
-      }`,
       `Price sources: ${priceHealthText(getPriceSourceHealth())}`,
       `Uptime: ${formatDuration(Math.floor((Date.now() - runtime.startedAt) / 1000))}`,
     ];
+    if (showGlobalBotMetrics(chatId)) {
+      const watches = await store.getAllWatches();
+      lines.splice(
+        lines.length - 2,
+        0,
+        `Total watches (all chats): ${watches.length}`,
+        `Watch chat ids in DB: ${(await store.distinctWatchChatIds()).length}`
+      );
+    }
     if (isDryRun()) {
       lines.push("Mode: DRY_RUN");
     }
@@ -334,7 +340,7 @@ function registerCommands(bot, { store }) {
 }
 
 module.exports = {
-  HELP_TEXT,
+  buildHelpText,
   escapeMarkdown,
   parseAllowlist,
   parseReplayArg,
