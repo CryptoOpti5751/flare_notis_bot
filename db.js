@@ -165,58 +165,6 @@ function ethersIsAddress(address) {
   return /^0x[0-9a-f]{40}$/i.test(String(address || ""));
 }
 
-/**
- * Move every watch row into one chat, keeping one row per address (best nickname).
- */
-async function mergeAllWatchesIntoChat(db, targetChatId) {
-  const target = String(targetChatId).trim();
-  const rows = await all(
-    db,
-    "SELECT chatId, address, nickname FROM watchers ORDER BY rowid"
-  );
-  const byAddress = new Map();
-  for (const row of rows) {
-    const address = String(row.address).toLowerCase();
-    if (!ethersIsAddress(address)) {
-      continue;
-    }
-    const candidate = { address, nickname: row.nickname || null };
-    byAddress.set(address, pickPreferredWatch(byAddress.get(address), candidate));
-  }
-  await run(db, "DELETE FROM watchers");
-  for (const watch of byAddress.values()) {
-    await run(
-      db,
-      "INSERT INTO watchers (chatId, address, nickname) VALUES (?, ?, ?)",
-      [target, watch.address, watch.nickname]
-    );
-  }
-  return { count: byAddress.size, chatId: target };
-}
-
-async function maybeConsolidateWatchesToAdmin(api, getState, setState) {
-  const { allowConsolidateWatchesToAdmin } = require("./privacy");
-  if (!allowConsolidateWatchesToAdmin()) {
-    return { skipped: true, reason: "consolidation_disabled" };
-  }
-  if ((await getState("watches_consolidated_v2")) === "1") {
-    return { skipped: true, reason: "already_done" };
-  }
-  const admin = String(process.env.ADMIN_CHAT_ID || "").trim();
-  if (!admin) {
-    return { skipped: true, reason: "no_admin" };
-  }
-  const distinct = await api.distinctWatchChatIds();
-  if (distinct.length <= 1) {
-    await setState("watches_consolidated_v2", "1");
-    return { skipped: true, reason: "single_chat" };
-  }
-  const result = await api.mergeAllWatchesIntoChat(admin);
-  await setState("watches_consolidated_v2", "1");
-  log.info("consolidated watches onto admin chat", result);
-  return { merged: true, ...result };
-}
-
 function maybeCopyLocalDb(dbPath) {
   if (dbPath !== CLOUD_DB_PATH) {
     return;
@@ -302,14 +250,6 @@ function createApi(db) {
     async distinctWatchChatIds() {
       const rows = await all(db, "SELECT DISTINCT trim(chatId) AS chatId FROM watchers");
       return rows.map((row) => String(row.chatId));
-    },
-
-    async mergeAllWatchesIntoChat(targetChatId) {
-      return mergeAllWatchesIntoChat(db, targetChatId);
-    },
-
-    async consolidateWatchesToAdminIfNeeded() {
-      return maybeConsolidateWatchesToAdmin(this, getState, setState);
     },
 
     async countWatches(chatId) {
@@ -559,13 +499,7 @@ async function openStore(filename = resolveDbPath()) {
 
   await migrate(db);
   log.info("sqlite database opened", { path: filename });
-  const api = createApi(db);
-  try {
-    await api.consolidateWatchesToAdminIfNeeded();
-  } catch (err) {
-    log.error("watch consolidation failed", { error: err.message });
-  }
-  return api;
+  return createApi(db);
 }
 
 let defaultStore = null;
@@ -590,5 +524,4 @@ module.exports = {
   getDefaultStore,
   createApi,
   normalizeWatchersTable,
-  mergeAllWatchesIntoChat,
 };
