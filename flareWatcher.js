@@ -269,7 +269,7 @@ async function processRange(deps) {
           txHash: alert.txHash,
           watch: alert.watch.address,
           error: err.message,
-          hint: "Run /claimwatches from the chat where you want alerts, or fix ADMIN_CHAT_ID",
+          hint: "User should /watch from a reachable private chat; remove stale watches for blocked chats",
         });
       }
     }
