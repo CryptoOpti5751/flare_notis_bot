@@ -33,6 +33,35 @@ function catchupCap() {
   return Math.floor(parsed);
 }
 
+function pollIntervalMs() {
+  const parsed = Number(process.env.POLL_INTERVAL_MS || 30_000);
+  if (!Number.isFinite(parsed) || parsed < 500) {
+    return 30_000;
+  }
+  return Math.floor(parsed);
+}
+
+/**
+ * Delay before the next chain poll. When the cursor is behind head, poll again soon
+ * instead of waiting the full POLL_INTERVAL_MS (which can add minutes of alert delay).
+ */
+function pollDelayMs(pollResult) {
+  const normal = pollIntervalMs();
+  if (!pollResult || pollResult.skipped) {
+    return normal;
+  }
+  const catchupEnv = Number(process.env.POLL_CATCHUP_INTERVAL_MS);
+  const catchup =
+    Number.isFinite(catchupEnv) && catchupEnv >= 0
+      ? Math.floor(catchupEnv)
+      : Math.min(normal, 2_000);
+  const lag = Number(pollResult.lag ?? 0);
+  if (pollResult.capped || lag > 0) {
+    return catchup;
+  }
+  return normal;
+}
+
 function computeScanRange(lastProcessed, head, cap = catchupCap()) {
   if (head == null || !Number.isFinite(head)) {
     return { from: 0, to: -1, empty: true, capped: false };
@@ -349,17 +378,18 @@ async function replayRange(options) {
 
 function startWatcher({ bot, store }) {
   stopped = false;
-  const interval = () => Number(process.env.POLL_INTERVAL_MS || 30_000);
 
   async function tick() {
     if (stopped) {
       return;
     }
+    let pollResult;
     try {
-      await runPoll({ bot, store });
+      pollResult = await runPoll({ bot, store });
     } finally {
       if (!stopped) {
-        timer = setTimeout(tick, interval());
+        const delay = pollDelayMs(pollResult);
+        timer = setTimeout(tick, delay);
         timer.unref?.();
       }
     }
@@ -391,6 +421,8 @@ function resetWatcherForTests() {
 
 module.exports = {
   catchupCap,
+  pollIntervalMs,
+  pollDelayMs,
   computeScanRange,
   processRange,
   runPoll,
