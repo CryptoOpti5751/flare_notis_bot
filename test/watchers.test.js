@@ -51,26 +51,24 @@ async function testNormalizeDedupesAddressCasing() {
   fs.unlinkSync(file);
 }
 
-async function testMergeAndList() {
+async function testWatchesIsolatedPerChat() {
   const store = await openStore(":memory:");
   const addr = "0x" + "cc".repeat(20);
-  await store.addWatch("111", addr, "Old nick");
-  await store.addWatch("222", addr, null);
-  await store.addWatch("222", "0x" + "dd".repeat(20), "Only on 222");
+  await store.addWatch("111", addr, "On 111");
+  await store.addWatch("222", "0x" + "dd".repeat(20), "On 222");
 
-  const { count } = await store.mergeAllWatchesIntoChat("111");
-  assert.strictEqual(count, 2);
-  const listed = await store.listWatches("111");
-  assert.strictEqual(listed.length, 2);
-  assert.strictEqual(listed[0].nickname, "Old nick");
-  assert.strictEqual((await store.listWatches("222")).length, 0);
-  assert.deepStrictEqual(await store.distinctWatchChatIds(), ["111"]);
+  assert.strictEqual((await store.listWatches("111")).length, 1);
+  assert.strictEqual((await store.listWatches("222")).length, 1);
+  assert.deepStrictEqual(
+    (await store.distinctWatchChatIds()).sort(),
+    ["111", "222"]
+  );
   await store.close();
 }
 
 async function main() {
   await testNormalizeDedupesAddressCasing();
-  await testMergeAndList();
+  await testWatchesIsolatedPerChat();
   console.log("watchers.test.js: all assertions passed");
 }
 
