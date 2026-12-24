@@ -344,6 +344,10 @@ async function runPoll(overrides = {}) {
       watchCount: watches.length,
     });
     await store.noteBlockLag(lag);
+    const { maybePruneOldNotifications } = require("./retention");
+    maybePruneOldNotifications(store).catch((err) => {
+      log.error("notification retention prune failed", { error: err.message });
+    });
     await syncRpcCounters(store);
     rpcDownSince = null;
     if (rpcDownAlerted) {

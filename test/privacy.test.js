@@ -27,10 +27,14 @@ function testPrivacyHelpers() {
   assert.strictEqual(isAdminChat(42, e), true);
   assert.strictEqual(isAdminChat(43, e), false);
   assert.strictEqual(showGlobalBotMetrics(43, e), false);
-  assert.strictEqual(showGlobalBotMetrics(42, e), true);
+  assert.strictEqual(showGlobalBotMetrics(42, e), false);
+  assert.strictEqual(
+    showGlobalBotMetrics(42, env({ ADMIN_CHAT_ID: "42", SHOW_GLOBAL_BOT_METRICS: "1" })),
+    true
+  );
 
-  assert.ok(!buildHelpText(42, e).includes("/claimwatches"));
-  assert.ok(!buildHelpText(43, e).includes("/claimwatches"));
+  assert.ok(buildHelpText(42, e).includes("/forget"));
+  assert.ok(buildHelpText(42, e).includes("Privacy:"));
 
   const dm = env({ DM_ONLY: "1" });
   assert.strictEqual(dmOnlyEnabled(dm), true);
