@@ -1,31 +1,10 @@
 const assert = require("assert");
 const { ethers } = require("ethers");
 const { openStore } = require("../db");
-const {
-  escapeMarkdown,
-  parseReplayArg,
-  parseAllowlist,
-} = require("../commands");
+const { escapeMarkdown, parseAllowlist } = require("../commands");
 
-function testEscapeAndReplayParse() {
+function testEscapeAndAllowlist() {
   assert.strictEqual(escapeMarkdown("a_b*c`d[e]"), "a\\_b\\*c\\`d\\[e\\]");
-  assert.deepStrictEqual(parseReplayArg("15"), { from: 15, to: 15, silent: false });
-  assert.deepStrictEqual(parseReplayArg("10-12"), { from: 10, to: 12, silent: false });
-  assert.deepStrictEqual(parseReplayArg("10 - 12 silent"), {
-    from: 10,
-    to: 12,
-    silent: true,
-  });
-  assert.throws(() => parseReplayArg("nope"), /Usage/);
-  assert.throws(() => parseReplayArg("5-1"), /before/);
-  const previous = process.env.REPLAY_MAX_BLOCKS;
-  process.env.REPLAY_MAX_BLOCKS = "2";
-  assert.throws(() => parseReplayArg("1-5"), /too large/);
-  if (previous == null) {
-    delete process.env.REPLAY_MAX_BLOCKS;
-  } else {
-    process.env.REPLAY_MAX_BLOCKS = previous;
-  }
   assert.deepStrictEqual(parseAllowlist(""), null);
   assert.deepStrictEqual([...parseAllowlist(" 4, 8 ")], ["4", "8"]);
   assert.strictEqual(ethers.isAddress("0x" + "ab".repeat(20)), true);
@@ -82,7 +61,7 @@ async function testLockRejectsSecondOwner() {
 }
 
 async function main() {
-  testEscapeAndReplayParse();
+  testEscapeAndAllowlist();
   await testWatchCapAndListRejectsDbErrors();
   await testLockRejectsSecondOwner();
   console.log("commands.test.js: all assertions passed");

@@ -27,7 +27,7 @@ npm test
 | `/status` | Last processed block, chain head, lag, RPC host, last alert time, watch count, price-source health, uptime. |
 | `/health` | One RPC call and one FLR price check. |
 | `/debugtx <txHash> [watchAddress]` | Classify a transaction. Does not send an alert. |
-| `/replay <block>` or `/replay <from-to> [silent]` | Re-scan those blocks and send matching alerts only to you. `silent` counts matches and does not send them. Does not move the live cursor or the dedupe table. |
+| `/forget` | Delete all watches and notification history for this chat. |
 | `/help` | Show the command list. |
 
 ## Environment
@@ -60,7 +60,6 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | `ADMIN_ALERT_INTERVAL_MS` | no | Minimum time between repeated admin alerts for the same condition. Default `1800000`. |
 | `WEEKLY_REPORT_INTERVAL_DAYS` | no | Default `7`. |
 | `WEEKLY_REPORT_INTERVAL_HOURS` | no | If set, overrides the day interval. |
-| `REPLAY_MAX_BLOCKS` | no | Default `20`. |
 | `RPC_TIMEOUT_MS` | no | Default `15000`. |
 | `RPC_MAX_RETRIES` | no | Default `4`, with exponential backoff. |
 | `HTTP_TIMEOUT_MS` | no | Axios timeout for prices, Blockscout, heartbeats, and the FTSO provider list. Default `10000`. |
@@ -125,5 +124,5 @@ Copy an existing `watchers.db` onto the volume before changing `DB_PATH`, or the
 
 - Set the env vars above. `ADMIN_CHAT_ID` is what makes RPC-down, lag, and weekly reports show up.
 - Restart the single replica after deploy.
-- The first run seeds the cursor at the current head. Missed history from before this version is not replayed automatically. Use `/replay <from-to>` if you want a specific range in your chat.
+- The first run seeds the cursor at the current head. Missed history from before deploy is not backfilled automatically; only new blocks from that point receive alerts.
 - Existing dedupe rows are treated as already sent, so old transactions are not announced again.

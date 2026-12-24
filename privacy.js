@@ -64,7 +64,6 @@ function buildHelpText(chatId, env = process.env) {
     "/status — cursor, lag, RPC, prices",
     "/health — one RPC check and one FLR price check",
     "/debugtx <txHash> [watchAddress] — classify a tx (no alert)",
-    "/replay <block|from-to> [silent] — re-scan blocks to this chat",
     "/help — show this message"
   );
   return lines.join("\n");
