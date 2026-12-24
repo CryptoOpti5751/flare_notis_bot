@@ -21,9 +21,15 @@ function isAdminChat(chatId, env = process.env) {
   return String(chatId).trim() === admin;
 }
 
+/** Global watch/chat counts in /status — off unless SHOW_GLOBAL_BOT_METRICS is set. */
 function showGlobalBotMetrics(chatId, env = process.env) {
-  return isAdminChat(chatId, env);
+  return isAdminChat(chatId, env) && truthyEnv("SHOW_GLOBAL_BOT_METRICS", env);
 }
+
+const PRIVACY_NOTICE = [
+  "Privacy: use a private DM with this bot. We store your chat id, wallet addresses, and optional nicknames only to send alerts. Use /forget to delete all your data here.",
+  "",
+].join("\n");
 
 function dmOnlyEnabled(env = process.env) {
   return truthyEnv("DM_ONLY", env);
@@ -48,9 +54,11 @@ function buildHelpText(chatId, env = process.env) {
   const lines = [
     "👋 Flare wallet alerts",
     "",
-    "/watch <address> [nickname] — track a wallet",
+    PRIVACY_NOTICE,
+    "/watch <address> [nickname] — track a wallet (nicknames are stored and shown in alerts)",
     "/unwatch <address> — stop tracking",
     "/list — your watched wallets",
+    "/forget — delete all your watches and alert history for this chat",
   ];
   lines.push(
     "/status — cursor, lag, RPC, prices",
@@ -70,6 +78,7 @@ module.exports = {
   isPrivateTelegramChat,
   allowCommandInChat,
   DM_ONLY_REPLY,
+  PRIVACY_NOTICE,
   buildHelpText,
   truthyEnv,
 };

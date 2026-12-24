@@ -5,6 +5,15 @@ const SECRET_ENV_KEYS = [
   "HEARTBEAT_URL",
 ];
 
+const PII_FIELD_NAMES = new Set([
+  "chatId",
+  "watchChatId",
+  "watchChatIds",
+  "watch",
+  "address",
+  "watchAddress",
+]);
+
 function redact(input) {
   let text = input == null ? "" : String(input);
   for (const key of SECRET_ENV_KEYS) {
@@ -14,6 +23,44 @@ function redact(input) {
     }
   }
   return text;
+}
+
+function redactEthereumAddress(value) {
+  const s = String(value ?? "").toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(s)) {
+    return "[address]";
+  }
+  return `${s.slice(0, 6)}…${s.slice(-4)}`;
+}
+
+function redactChatId(value) {
+  const s = String(value ?? "");
+  if (!s) {
+    return "[chat]";
+  }
+  if (s.length <= 4) {
+    return "chat:*";
+  }
+  return `chat:…${s.slice(-4)}`;
+}
+
+function sanitizeField(key, value) {
+  if (PII_FIELD_NAMES.has(key)) {
+    if (key === "watchChatIds" && Array.isArray(value)) {
+      return value.map((id) => redactChatId(id));
+    }
+    if (key === "watch" || key === "address" || key === "watchAddress") {
+      return redactEthereumAddress(value);
+    }
+    return redactChatId(value);
+  }
+  if (value instanceof Error) {
+    return redact(value.message);
+  }
+  if (typeof value === "string") {
+    return redact(value);
+  }
+  return value;
 }
 
 function sanitize(value) {
@@ -34,7 +81,7 @@ function log(level, msg, fields) {
   };
   if (fields && typeof fields === "object") {
     for (const [key, value] of Object.entries(fields)) {
-      entry[key] = sanitize(value);
+      entry[key] = sanitizeField(key, value);
     }
   }
   const line = JSON.stringify(entry);
@@ -71,4 +118,6 @@ module.exports = {
   error,
   debug,
   redact,
+  redactEthereumAddress,
+  redactChatId,
 };
