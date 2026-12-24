@@ -187,7 +187,6 @@ async function enrichAlert(alert, deps) {
     tx,
     blockTimestamp: timestamp,
     prices,
-    replay: Boolean(deps.replay),
   });
   return { text, tx };
 }
@@ -247,20 +246,17 @@ async function processRange(deps) {
           },
           { ...deps, provider }
         );
-        const replay = Boolean(deps.replay);
         await deliverAlert({
           store,
           send: deps.send,
-          chatId: replay ? deps.requesterChatId : alert.watch.chatId,
+          chatId: alert.watch.chatId,
           txHash: alert.txHash,
           text: enriched.text,
-          replay,
-          silent: Boolean(deps.silent),
           dryRun: deps.dryRun ?? isDryRun(),
           sleepFn: deps.sleep,
         });
       } catch (err) {
-        if (deps.replay || !isFatalTelegramChatError(err)) {
+        if (!isFatalTelegramChatError(err)) {
           throw err;
         }
         await store.abandonUnsentNotification(alert.watch.chatId, alert.txHash);
@@ -273,9 +269,7 @@ async function processRange(deps) {
         });
       }
     }
-    if (!deps.replay) {
-      await store.setLastProcessedBlock(blockNumber);
-    }
+    await store.setLastProcessedBlock(blockNumber);
     processedTo = blockNumber;
   }
   return { from, to, processedTo, matched };
@@ -390,32 +384,6 @@ async function runPoll(overrides = {}) {
   }
 }
 
-async function replayRange(options) {
-  const call = options.rpcCall || rpcCall;
-  const watches = options.watches || (await options.store.listWatches(options.requesterChatId));
-  const normalized = (watches || []).map((watch) => ({
-    ...watch,
-    chatId: options.requesterChatId,
-  }));
-  const result = await processRange({
-    from: options.from,
-    to: options.to,
-    store: options.store,
-    rpcCall: call,
-    send: options.send,
-    watches: normalized,
-    fetchInternal: options.fetchInternal,
-    getTokenPriceInfo: options.getTokenPriceInfo,
-    getTokenMeta: options.getTokenMeta,
-    replay: true,
-    silent: Boolean(options.silent),
-    requesterChatId: options.requesterChatId,
-    dryRun: false,
-    sleep: options.sleep,
-  });
-  return { matched: result.matched };
-}
-
 function startWatcher({ bot, store }) {
   stopped = false;
 
@@ -466,7 +434,6 @@ module.exports = {
   computeScanRange,
   processRange,
   runPoll,
-  replayRange,
   startWatcher,
   stopWatcher,
   isPollInProgress,

@@ -13,7 +13,6 @@ const tests = [
   "cursor.test.js",
   "notify.test.js",
   "incoming.test.js",
-  "replay.test.js",
   "blockscout.test.js",
   "commands.test.js",
   "chainRetry.test.js",
