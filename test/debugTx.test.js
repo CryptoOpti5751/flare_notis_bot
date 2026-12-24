@@ -60,4 +60,41 @@ console.log("debugTx tests");
 assert.ok(isTxHash("0x" + "a".repeat(64)));
 assert.ok(!isTxHash("0xabc"));
 
-console.log("All debugTx tests passed.");
+{
+  const db = require("../db");
+  assert.strictEqual(db.listWatches, undefined);
+}
+
+async function testDebugTransactionUsesStoreListWatches() {
+  const { debugTransaction } = require("../debugTx");
+  const { openStore } = require("../db");
+  const store = await openStore(":memory:");
+  await store.addWatch("99", "0x" + "aa".repeat(20), "mine");
+  const hash = "0x" + "b".repeat(64);
+  const provider = {
+    async getTransaction() {
+      return {
+        hash,
+        from: "0x" + "aa".repeat(20),
+        to: "0x" + "bb".repeat(20),
+        data: "0x",
+        value: 0n,
+      };
+    },
+    async getTransactionReceipt() {
+      return { blockNumber: 1, status: 1, logs: [] };
+    },
+  };
+  const msg = await debugTransaction(hash, { chatId: "99", store, provider });
+  assert.ok(msg.includes(hash));
+  await store.close();
+}
+
+testDebugTransactionUsesStoreListWatches()
+  .then(() => {
+    console.log("All debugTx tests passed.");
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

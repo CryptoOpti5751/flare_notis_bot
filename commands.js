@@ -235,6 +235,7 @@ function registerCommands(bot, { store }) {
     const report = await debugTransaction(parts[0], {
       chatId,
       watchAddress: parts[1],
+      store,
     });
     await bot.sendMessage(chatId, report);
   }));

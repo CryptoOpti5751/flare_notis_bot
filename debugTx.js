@@ -2,7 +2,7 @@ const { getProvider } = require("./chain");
 const { collectTokenTransfers } = require("./txParse");
 const { describeTransaction, getSelector, resolveFlareContext } = require("./txDescribe");
 const { enrichFtsoClaimActivity } = require("./ftsoProviders");
-const { listWatches } = require("./db");
+const { getDefaultStore } = require("./db");
 
 function isTxHash(value) {
   return /^0x[a-fA-F0-9]{64}$/.test(value);
@@ -131,7 +131,7 @@ async function debugTransaction(txHash, options = {}) {
     throw new Error("Invalid transaction hash (expected 0x + 64 hex chars).");
   }
 
-  const provider = getProvider();
+  const provider = options.provider || getProvider();
   const tx = await provider.getTransaction(hash);
   if (!tx) {
     throw new Error("Transaction not found on Flare RPC.");
@@ -144,7 +144,8 @@ async function debugTransaction(txHash, options = {}) {
 
   let watches = [];
   if (options.chatId != null) {
-    watches = await listWatches(options.chatId);
+    const store = options.store || getDefaultStore();
+    watches = await store.listWatches(options.chatId);
   }
 
   let explicitWatch = options.watchAddress?.toLowerCase();
