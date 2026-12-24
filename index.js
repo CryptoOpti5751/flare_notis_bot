@@ -19,9 +19,12 @@ async function main() {
   setDefaultStore(store);
   const startupWatches = await store.getAllWatches();
   log.info("startup watch summary", {
-    dbPath,
     watchCount: startupWatches.length,
-    watchChatIds: [...new Set(startupWatches.map((w) => String(w.chatId)))],
+    distinctChats: new Set(startupWatches.map((w) => String(w.chatId))).size,
+  });
+  const { maybePruneOldNotifications } = require("./retention");
+  maybePruneOldNotifications(store).catch((err) => {
+    log.error("notification retention prune failed", { error: err.message });
   });
 
   let server = null;

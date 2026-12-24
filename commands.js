@@ -160,6 +160,19 @@ function registerCommands(bot, { store }) {
     await bot.sendMessage(chatId, `❌ Stopped watching ${address}`);
   }));
 
+  bot.onText(/\/forget(?:@\w+)?\b/, guard(bot, async (msg) => {
+    const chatId = msg.chat.id;
+    const { watchesRemoved, notificationsRemoved } = await store.clearChatData(chatId);
+    if (watchesRemoved === 0 && notificationsRemoved === 0) {
+      await bot.sendMessage(chatId, "No stored data for this chat.");
+      return;
+    }
+    await bot.sendMessage(
+      chatId,
+      `✅ Removed ${watchesRemoved} watch(es) and ${notificationsRemoved} notification record(s) for this chat.`
+    );
+  }));
+
   async function sendWatchList(chatId, watches) {
     let message = "📋 *Your Watched Wallets*\n\n";
     watches.forEach((watch, index) => {

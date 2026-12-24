@@ -23,6 +23,8 @@ const tests = [
   "hydrateBlock.test.js",
   "watchers.test.js",
   "privacy.test.js",
+  "logRedact.test.js",
+  "forget.test.js",
 ];
 
 for (const file of tests) {
