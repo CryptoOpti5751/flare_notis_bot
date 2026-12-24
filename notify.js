@@ -83,14 +83,9 @@ function formatAlertMessage({
   tx,
   blockTimestamp,
   prices,
-  replay = false,
 }) {
   const stamp = formatUtcStamp(blockTimestamp);
-  let message = "";
-  if (replay) {
-    message += "🔁 Replay\n";
-  }
-  message += "🚨 Flare Transaction Alert\n\n";
+  let message = "🚨 Flare Transaction Alert\n\n";
   message += `📋 Activity: ${activity.summary}`;
   if (activity.detail) {
     for (const line of String(activity.detail).split("\n")) {
@@ -139,9 +134,8 @@ function formatAlertMessage({
 }
 
 /**
- * Live path: claim, send with retries, mark sent.
+ * Claim, send with retries, mark sent.
  * A failed send leaves the claim unsent and throws so the cursor stays put.
- * Replay does not touch the dedupe table and only messages the requester.
  */
 async function deliverAlert({
   store,
@@ -149,23 +143,9 @@ async function deliverAlert({
   chatId,
   txHash,
   text,
-  replay = false,
-  silent = false,
   dryRun = isDryRun(),
   sleepFn,
 }) {
-  if (replay) {
-    if (silent) {
-      return { status: "suppressed" };
-    }
-    if (dryRun) {
-      log.info("dry run replay", { chatId: String(chatId), txHash });
-      return { status: "dry_run" };
-    }
-    await sendWithRetry(() => send(chatId, text), { sleep: sleepFn });
-    return { status: "sent" };
-  }
-
   const claimed = await store.claimNotification(chatId, txHash);
   if (!claimed) {
     return { status: "duplicate" };
