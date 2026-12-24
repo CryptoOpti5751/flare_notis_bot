@@ -1,5 +1,6 @@
 const { ethers } = require("ethers");
 const log = require("./log");
+const { RNAT_ADDRESS } = require("./price");
 
 const ERC20_ABI = [
   "event Transfer(address indexed from, address indexed to, uint256 value)",
@@ -10,6 +11,15 @@ const ERC20_ABI = [
 const erc20Iface = new ethers.Interface(ERC20_ABI);
 const tokenMetaCache = new Map();
 const tokenMetaFailures = new Map();
+
+/** On-chain metadata can fail for RNat; alerts should still show rFLR. */
+function knownTokenMeta(contractAddress) {
+  const key = contractAddress?.toLowerCase();
+  if (key === RNAT_ADDRESS) {
+    return { symbol: "rFLR", decimals: 18 };
+  }
+  return null;
+}
 
 function isProviderFailure(err) {
   const code = err?.code;
@@ -26,6 +36,10 @@ function isProviderFailure(err) {
 
 async function getTokenMeta(contractAddress, provider) {
   const key = contractAddress.toLowerCase();
+  const known = knownTokenMeta(key);
+  if (known) {
+    return known;
+  }
   if (tokenMetaCache.has(key)) {
     return tokenMetaCache.get(key);
   }
@@ -52,9 +66,9 @@ async function getTokenMeta(contractAddress, provider) {
         error: err.message,
       });
     }
-    const meta = { symbol: "UNKNOWN", decimals: 18 };
-    tokenMetaCache.set(key, meta);
-    return meta;
+    const fallback = knownTokenMeta(key) || { symbol: "UNKNOWN", decimals: 18 };
+    tokenMetaCache.set(key, fallback);
+    return fallback;
   }
 }
 
