@@ -1,9 +1,12 @@
 const assert = require("assert");
 const {
   allowClaimWatches,
+  allowCommandInChat,
   allowConsolidateWatchesToAdmin,
   buildHelpText,
+  dmOnlyEnabled,
   isAdminChat,
+  isPrivateTelegramChat,
   showGlobalBotMetrics,
 } = require("../privacy");
 const { openStore } = require("../db");
@@ -70,6 +73,20 @@ function testPrivacyHelpers() {
   assert.strictEqual(allowClaimWatches(43, enabled), false);
   assert.ok(!buildHelpText(43, enabled).includes("/claimwatches"));
   assert.ok(buildHelpText(42, enabled).includes("/claimwatches"));
+
+  const dm = env({ DM_ONLY: "1" });
+  assert.strictEqual(dmOnlyEnabled(dm), true);
+  assert.strictEqual(isPrivateTelegramChat({ type: "private" }), true);
+  assert.strictEqual(isPrivateTelegramChat({ type: "supergroup" }), false);
+  assert.strictEqual(allowCommandInChat({ chat: { type: "private", id: 1 } }, dm), true);
+  assert.strictEqual(
+    allowCommandInChat({ chat: { type: "group", id: -1 } }, dm),
+    false
+  );
+  assert.strictEqual(
+    allowCommandInChat({ chat: { type: "group", id: -1 } }, env({})),
+    true
+  );
 }
 
 async function main() {
