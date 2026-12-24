@@ -26,6 +26,15 @@ function telegramRetryAfterSeconds(err) {
   return match ? Number(match[1]) : null;
 }
 
+function isFatalTelegramChatError(err) {
+  const description = String(
+    err?.response?.body?.description || err?.response?.data?.description || err?.message || ""
+  );
+  return /chat not found|bot was blocked by the user|user is deactivated|PEER_ID_INVALID|group chat was upgraded to a supergroup/i.test(
+    description
+  );
+}
+
 function isRetryableSendError(err) {
   if (telegramRetryAfterSeconds(err) != null) {
     return true;
@@ -174,6 +183,7 @@ async function deliverAlert({
       chatId: String(chatId),
       txHash,
       error: err.message,
+      fatalChat: isFatalTelegramChatError(err),
     });
     throw err;
   }
@@ -182,6 +192,7 @@ async function deliverAlert({
 module.exports = {
   formatUtcStamp,
   telegramRetryAfterSeconds,
+  isFatalTelegramChatError,
   isRetryableSendError,
   sendWithRetry,
   formatAlertMessage,
