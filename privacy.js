@@ -26,10 +26,6 @@ function allowConsolidateWatchesToAdmin(env = process.env) {
   return truthyEnv("CONSOLIDATE_WATCHES_TO_ADMIN", env);
 }
 
-function allowClaimWatches(chatId, env = process.env) {
-  return isAdminChat(chatId, env) && allowConsolidateWatchesToAdmin(env);
-}
-
 function showGlobalBotMetrics(chatId, env = process.env) {
   return isAdminChat(chatId, env);
 }
@@ -61,11 +57,6 @@ function buildHelpText(chatId, env = process.env) {
     "/unwatch <address> — stop tracking",
     "/list — your watched wallets",
   ];
-  if (allowClaimWatches(chatId, env)) {
-    lines.push(
-      "/claimwatches — merge watches from other chats into this chat (operator only)"
-    );
-  }
   lines.push(
     "/status — cursor, lag, RPC, prices",
     "/health — one RPC check and one FLR price check",
@@ -80,7 +71,6 @@ module.exports = {
   getAdminChatId,
   isAdminChat,
   allowConsolidateWatchesToAdmin,
-  allowClaimWatches,
   showGlobalBotMetrics,
   dmOnlyEnabled,
   isPrivateTelegramChat,

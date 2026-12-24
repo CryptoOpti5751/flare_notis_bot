@@ -44,7 +44,7 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | `WATCHERS_DB_PATH` | no | Older name for the same setting. `DB_PATH` wins. |
 | `PORT` | on Railway | If set, a small HTTP server listens and `GET /health` returns process liveness. |
 | `ADMIN_CHAT_ID` | recommended | Receives throttled failure alerts and the weekly report. Does **not** read other users' wallets unless you opt in below. |
-| `CONSOLIDATE_WATCHES_TO_ADMIN` | no | **`true` only for solo-operator debugging.** Merges every chat's watches into `ADMIN_CHAT_ID` on startup and enables `/claimwatches` for that chat. Leave unset for a public multi-user bot. |
+| `CONSOLIDATE_WATCHES_TO_ADMIN` | no | **`true` only for solo-operator debugging.** Merges every chat's watches into `ADMIN_CHAT_ID` once on startup. Leave unset for a public multi-user bot. |
 | `HEARTBEAT_URL` | no | GET this URL about once a minute (healthchecks.io style). |
 | `DRY_RUN` | no | `1` / `true` logs alerts instead of sending them, and still marks them sent. |
 | `MAX_WATCHES_PER_CHAT` | no | Cap on `/watch`. Unset means no cap. |
@@ -111,7 +111,6 @@ Copy an existing `watchers.db` onto the volume before changing `DB_PATH`, or the
 
 - Each Telegram chat only sees its own watches via `/list` and only receives alerts for wallets it registered with `/watch`.
 - **`CONSOLIDATE_WATCHES_TO_ADMIN` must stay unset** on a public bot. Otherwise watches can be merged into the admin chat.
-- **`/claimwatches`** is available only when `CONSOLIDATE_WATCHES_TO_ADMIN` is set and only from `ADMIN_CHAT_ID`.
 - **`/status`** shows global watch counts only to `ADMIN_CHAT_ID`; other users see only their own watch count.
 - **`ADMIN_CHAT_ID` is safe to keep** for RPC/lag alerts and weekly stats (no user addresses). It does not expose user data by itself.
 - You (the host) can still read `watchers.db` on the server; do not share that file or Railway volume access.

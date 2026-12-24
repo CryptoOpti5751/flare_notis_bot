@@ -1,6 +1,5 @@
 const assert = require("assert");
 const {
-  allowClaimWatches,
   allowCommandInChat,
   allowConsolidateWatchesToAdmin,
   buildHelpText,
@@ -61,18 +60,11 @@ function testPrivacyHelpers() {
   assert.strictEqual(isAdminChat(42, e), true);
   assert.strictEqual(isAdminChat(43, e), false);
   assert.strictEqual(allowConsolidateWatchesToAdmin(e), false);
-  assert.strictEqual(allowClaimWatches(42, e), false);
   assert.strictEqual(showGlobalBotMetrics(43, e), false);
   assert.strictEqual(showGlobalBotMetrics(42, e), true);
 
-  const enabled = env({
-    ADMIN_CHAT_ID: "42",
-    CONSOLIDATE_WATCHES_TO_ADMIN: "true",
-  });
-  assert.strictEqual(allowClaimWatches(42, enabled), true);
-  assert.strictEqual(allowClaimWatches(43, enabled), false);
-  assert.ok(!buildHelpText(43, enabled).includes("/claimwatches"));
-  assert.ok(buildHelpText(42, enabled).includes("/claimwatches"));
+  assert.ok(!buildHelpText(42, e).includes("/claimwatches"));
+  assert.ok(!buildHelpText(43, e).includes("/claimwatches"));
 
   const dm = env({ DM_ONLY: "1" });
   assert.strictEqual(dmOnlyEnabled(dm), true);
