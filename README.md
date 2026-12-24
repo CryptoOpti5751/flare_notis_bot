@@ -49,7 +49,8 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | `MAX_WATCHES_PER_CHAT` | no | Cap on `/watch`. Unset means no cap. |
 | `WATCH_CHAT_ALLOWLIST` | no | Comma-separated chat ids allowed to `/watch`. Unset means every chat. |
 | `MAX_BLOCKS_PER_POLL` | no | Catch-up cap per poll. Default `100`. |
-| `POLL_INTERVAL_MS` | no | Default `30000`. |
+| `POLL_INTERVAL_MS` | no | Delay between polls when the cursor is at chain head. Default `30000` (30s). Lower values (for example `8000`) reduce alert latency but increase RPC load. Minimum `500`. |
+| `POLL_CATCHUP_INTERVAL_MS` | no | Delay between polls while the cursor is still behind head (`lag > 0` or range capped). Default `2000` (2s), capped by `POLL_INTERVAL_MS` when unset. |
 | `BLOCK_LAG_ALERT_BLOCKS` | no | Admin alert when cursor lag exceeds this. Default `400`. |
 | `RPC_DOWN_ALERT_MS` | no | Admin alert after the RPC has been failing this long. Default `300000` (5 minutes). |
 | `ADMIN_ALERT_INTERVAL_MS` | no | Minimum time between repeated admin alerts for the same condition. Default `1800000`. |
@@ -74,6 +75,21 @@ If `DB_PATH` and `WATCHERS_DB_PATH` are both unset, the bot uses `./watchers.db`
 The first poll with an empty cursor starts at the current head. It does not backfill history. After that, a restart continues from the saved block, at most `MAX_BLOCKS_PER_POLL` blocks per poll.
 
 Token transfers are found with `eth_getLogs` on the ERC-20 `Transfer` topic (watched address in topic1 or topic2), so a transfer sent by someone else still alerts when `tx.to` is the token contract. Direct FLR transfers come from the block's transactions. Contract-paid FLR comes from the Flare Blockscout explorer. The v2 `/internal-transactions` route hung with no bytes in testing, so `auto` mode tries it once and then uses the same host's `module=account&action=txlistinternal` API, which accepts a block range. Set `BLOCKSCOUT_API_MODE=v1` to skip the v2 probe, or `v2` to use only that route.
+
+## Notification latency
+
+The bot scans **new blocks on a timer**, not over a WebSocket. When you are caught up, a transaction is usually noticed on the **next poll** after its block is finalized, plus RPC time to load the block and build the message. With the default `POLL_INTERVAL_MS=30000`, typical delay is on the order of **15–45 seconds**, not sub-second.
+
+If `/status` shows **Lag** above a few blocks, the watcher is behind (slow RPC, many watches, or a long catch-up after deploy). While behind, each poll only advances up to `MAX_BLOCKS_PER_POLL` blocks; the new `POLL_CATCHUP_INTERVAL_MS` makes follow-up polls run every ~2s until lag reaches zero.
+
+To tighten alerts on Railway without code changes:
+
+1. Set `POLL_INTERVAL_MS` to `8000`–`12000` (8–12s between polls when caught up).
+2. Keep a fast primary RPC (`FLARE_RPC_URL`) and a reliable `FLARE_RPC_FALLBACK_URL`.
+3. Run `/status` after a tx: **Lag** should be `0` or `1`. If it is hundreds, fix RPC or raise `MAX_BLOCKS_PER_POLL` (for example `200`) while lag is high.
+4. Optional: `BLOCKSCOUT_DISABLED=1` skips internal-transfer lookups (slightly faster polls; you may miss rare contract-internal FLR paths).
+
+Sub-second alerts would need a future `eth_subscribe` / `newHeads` or mempool watcher; the current design trades latency for simplicity and SQLite dedupe.
 
 ## Railway
 
