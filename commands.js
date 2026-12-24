@@ -4,7 +4,7 @@ const { redact } = require("./log");
 const { rpcCall, getRpcStatus } = require("./chain");
 const { getTokenPriceInfo, getPriceSourceHealth } = require("./price");
 const { debugTransaction } = require("./debugTx");
-const { replayRange, getWatcherRuntime } = require("./flareWatcher");
+const { getWatcherRuntime } = require("./flareWatcher");
 const { formatDuration, isDryRun } = require("./util");
 const {
   allowCommandInChat,
@@ -27,36 +27,6 @@ function parseAllowlist(value) {
       .map((part) => part.trim())
       .filter(Boolean)
   );
-}
-
-function parseReplayArg(raw) {
-  const text = String(raw || "").trim();
-  const silent = /\bsilent\b/i.test(text);
-  const spec = text.replace(/\bsilent\b/gi, "").trim();
-  let from;
-  let to;
-  const range = spec.match(/^(\d+)\s*-\s*(\d+)$/);
-  const single = spec.match(/^(\d+)$/);
-  if (range) {
-    from = Number(range[1]);
-    to = Number(range[2]);
-  } else if (single) {
-    from = Number(single[1]);
-    to = from;
-  } else {
-    throw new Error("Usage: /replay <block> or /replay <from-to> [silent]");
-  }
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0) {
-    throw new Error("Replay blocks must be non-negative integers.");
-  }
-  if (to < from) {
-    throw new Error("Replay end block is before the start block.");
-  }
-  const max = Number(process.env.REPLAY_MAX_BLOCKS || 20);
-  if (to - from + 1 > max) {
-    throw new Error(`Replay range is too large (max ${max} blocks).`);
-  }
-  return { from, to, silent };
 }
 
 function priceHealthText(health) {
@@ -286,46 +256,12 @@ function registerCommands(bot, { store }) {
     }
     await bot.sendMessage(chatId, `${ok ? "✅" : "❌"} Health\n${rpcLine}\n${priceLine}`);
   }));
-
-  bot.onText(/\/replay(?:@\w+)?\s+(.+)/, guard(bot, async (msg, match) => {
-    const chatId = msg.chat.id;
-    const { from, to, silent } = parseReplayArg(match[1]);
-    const watches = await store.listWatches(chatId);
-    if (!watches.length) {
-      await bot.sendMessage(chatId, "You are not watching any wallets yet.");
-      return;
-    }
-    await bot.sendMessage(
-      chatId,
-      silent
-        ? `Replaying blocks ${from}-${to} without sending alerts…`
-        : `Replaying blocks ${from}-${to} to this chat…`
-    );
-    const { matched } = await replayRange({
-      from,
-      to,
-      requesterChatId: chatId,
-      silent,
-      store,
-      watches,
-      send: (id, text) => bot.sendMessage(id, text),
-    });
-    if (silent || matched === 0) {
-      await bot.sendMessage(
-        chatId,
-        silent
-          ? `Replay ${from}-${to}: ${matched} alert(s), not sent.`
-          : `Replay ${from}-${to}: no matching transfers.`
-      );
-    }
-  }));
 }
 
 module.exports = {
   buildHelpText,
   escapeMarkdown,
   parseAllowlist,
-  parseReplayArg,
   priceHealthText,
   registerCommands,
 };

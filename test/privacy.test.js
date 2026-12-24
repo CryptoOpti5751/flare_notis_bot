@@ -34,6 +34,7 @@ function testPrivacyHelpers() {
   );
 
   assert.ok(buildHelpText(42, e).includes("/forget"));
+  assert.ok(!buildHelpText(42, e).includes("/replay"));
   assert.ok(buildHelpText(42, e).includes("Privacy:"));
 
   const dm = env({ DM_ONLY: "1" });
