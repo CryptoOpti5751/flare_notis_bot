@@ -7,7 +7,6 @@ const { debugTransaction } = require("./debugTx");
 const { replayRange, getWatcherRuntime } = require("./flareWatcher");
 const { formatDuration, isDryRun } = require("./util");
 const {
-  allowClaimWatches,
   allowCommandInChat,
   buildHelpText,
   DM_ONLY_REPLY,
@@ -192,18 +191,6 @@ function registerCommands(bot, { store }) {
     const chatId = msg.chat.id;
     let watches = await store.listWatches(chatId);
     if (!watches.length) {
-      if (allowClaimWatches(chatId)) {
-        const chatIds = await store.distinctWatchChatIds();
-        const others = chatIds.filter((id) => id !== String(chatId).trim());
-        if (others.length) {
-          await bot.sendMessage(
-            chatId,
-            `No wallets are registered for *this* chat, but ${others.length} other chat(s) still have watches in the database.\n\nRun /claimwatches to merge them here (operator only).`,
-            { parse_mode: "Markdown" }
-          );
-          return;
-        }
-      }
       await bot.sendMessage(
         chatId,
         "You are not watching any wallets yet.\nUse /watch <address> [nickname] to start."
@@ -211,34 +198,6 @@ function registerCommands(bot, { store }) {
       return;
     }
     await sendWatchList(chatId, watches);
-  }));
-
-  bot.onText(/\/claimwatches(?:@\w+)?\b/, guard(bot, async (msg) => {
-    const chatId = String(msg.chat.id).trim();
-    if (!allowClaimWatches(chatId)) {
-      await bot.sendMessage(chatId, "❌ This command is not available.");
-      return;
-    }
-    const before = await store.listWatches(chatId);
-    const chats = await store.distinctWatchChatIds();
-    if (chats.length <= 1 && chats[0] === chatId) {
-      await bot.sendMessage(
-        chatId,
-        before.length
-          ? `All ${before.length} wallet(s) are already registered for this chat.`
-          : "No watches to claim."
-      );
-      return;
-    }
-    const { count } = await store.mergeAllWatchesIntoChat(chatId);
-    await bot.sendMessage(
-      chatId,
-      `✅ Merged watches into this chat. You now have ${count} unique wallet(s) here (duplicate addresses across chats were removed).`
-    );
-    const watches = await store.listWatches(chatId);
-    if (watches.length) {
-      await sendWatchList(chatId, watches);
-    }
   }));
 
   bot.onText(/\/debugtx (.+)/, guard(bot, async (msg, match) => {
