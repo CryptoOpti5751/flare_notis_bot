@@ -1,7 +1,6 @@
 const assert = require("assert");
 const {
   allowCommandInChat,
-  allowConsolidateWatchesToAdmin,
   buildHelpText,
   dmOnlyEnabled,
   isAdminChat,
@@ -14,52 +13,19 @@ function env(overrides = {}) {
   return { ...process.env, ...overrides };
 }
 
-async function testConsolidationOffByDefault() {
-  const prevAdmin = process.env.ADMIN_CHAT_ID;
-  const prevMerge = process.env.CONSOLIDATE_WATCHES_TO_ADMIN;
-  delete process.env.CONSOLIDATE_WATCHES_TO_ADMIN;
-  process.env.ADMIN_CHAT_ID = "99";
+async function testWatchesStayPerChatOnOpen() {
   const store = await openStore(":memory:");
   await store.addWatch("1", "0x" + "11".repeat(20), "a");
   await store.addWatch("2", "0x" + "22".repeat(20), "b");
   assert.strictEqual((await store.listWatches("1")).length, 1);
   assert.strictEqual((await store.listWatches("2")).length, 1);
   await store.close();
-  process.env.ADMIN_CHAT_ID = prevAdmin;
-  if (prevMerge === undefined) {
-    delete process.env.CONSOLIDATE_WATCHES_TO_ADMIN;
-  } else {
-    process.env.CONSOLIDATE_WATCHES_TO_ADMIN = prevMerge;
-  }
-}
-
-async function testConsolidationWhenEnabled() {
-  const prevAdmin = process.env.ADMIN_CHAT_ID;
-  const prevMerge = process.env.CONSOLIDATE_WATCHES_TO_ADMIN;
-  process.env.ADMIN_CHAT_ID = "99";
-  process.env.CONSOLIDATE_WATCHES_TO_ADMIN = "1";
-  const store = await openStore(":memory:");
-  await store.addWatch("1", "0x" + "11".repeat(20), "a");
-  await store.addWatch("2", "0x" + "22".repeat(20), "b");
-  await store.setState("watches_consolidated_v2", "0");
-  const result = await store.consolidateWatchesToAdminIfNeeded();
-  assert.strictEqual(result.merged, true);
-  assert.strictEqual((await store.listWatches("99")).length, 2);
-  assert.strictEqual((await store.listWatches("1")).length, 0);
-  await store.close();
-  process.env.ADMIN_CHAT_ID = prevAdmin;
-  if (prevMerge === undefined) {
-    delete process.env.CONSOLIDATE_WATCHES_TO_ADMIN;
-  } else {
-    process.env.CONSOLIDATE_WATCHES_TO_ADMIN = prevMerge;
-  }
 }
 
 function testPrivacyHelpers() {
   const e = env({ ADMIN_CHAT_ID: "42" });
   assert.strictEqual(isAdminChat(42, e), true);
   assert.strictEqual(isAdminChat(43, e), false);
-  assert.strictEqual(allowConsolidateWatchesToAdmin(e), false);
   assert.strictEqual(showGlobalBotMetrics(43, e), false);
   assert.strictEqual(showGlobalBotMetrics(42, e), true);
 
@@ -83,8 +49,7 @@ function testPrivacyHelpers() {
 
 async function main() {
   testPrivacyHelpers();
-  await testConsolidationOffByDefault();
-  await testConsolidationWhenEnabled();
+  await testWatchesStayPerChatOnOpen();
   console.log("privacy.test.js: all assertions passed");
 }
 
