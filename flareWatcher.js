@@ -11,7 +11,11 @@ const {
   hydrateBlockTransactions,
 } = require("./scan");
 const { fetchInternalTransfers } = require("./blockscout");
-const { formatAlertMessage, deliverAlert } = require("./notify");
+const {
+  formatAlertMessage,
+  deliverAlert,
+  isFatalTelegramChatError,
+} = require("./notify");
 const getPrice = require("./price");
 const { notifyAdmin, clearAdminCondition } = require("./adminAlert");
 const { isDryRun } = require("./util");
@@ -233,27 +237,41 @@ async function processRange(deps) {
     });
     matched += alerts.length;
     for (const alert of alerts) {
-      const enriched = await enrichAlert(
-        {
-          ...alert,
-          timestamp: Number.isFinite(Number(block.timestamp))
-            ? Number(block.timestamp)
-            : Math.floor(Date.now() / 1000),
-        },
-        { ...deps, provider }
-      );
-      const replay = Boolean(deps.replay);
-      await deliverAlert({
-        store,
-        send: deps.send,
-        chatId: replay ? deps.requesterChatId : alert.watch.chatId,
-        txHash: alert.txHash,
-        text: enriched.text,
-        replay,
-        silent: Boolean(deps.silent),
-        dryRun: deps.dryRun ?? isDryRun(),
-        sleepFn: deps.sleep,
-      });
+      try {
+        const enriched = await enrichAlert(
+          {
+            ...alert,
+            timestamp: Number.isFinite(Number(block.timestamp))
+              ? Number(block.timestamp)
+              : Math.floor(Date.now() / 1000),
+          },
+          { ...deps, provider }
+        );
+        const replay = Boolean(deps.replay);
+        await deliverAlert({
+          store,
+          send: deps.send,
+          chatId: replay ? deps.requesterChatId : alert.watch.chatId,
+          txHash: alert.txHash,
+          text: enriched.text,
+          replay,
+          silent: Boolean(deps.silent),
+          dryRun: deps.dryRun ?? isDryRun(),
+          sleepFn: deps.sleep,
+        });
+      } catch (err) {
+        if (deps.replay || !isFatalTelegramChatError(err)) {
+          throw err;
+        }
+        await store.abandonUnsentNotification(alert.watch.chatId, alert.txHash);
+        log.error("alert skipped for unreachable telegram chat", {
+          chatId: String(alert.watch.chatId),
+          txHash: alert.txHash,
+          watch: alert.watch.address,
+          error: err.message,
+          hint: "Run /claimwatches from the chat where you want alerts, or fix ADMIN_CHAT_ID",
+        });
+      }
     }
     if (!deps.replay) {
       await store.setLastProcessedBlock(blockNumber);
@@ -287,10 +305,17 @@ async function runPoll(overrides = {}) {
         await clearAdminCondition(bot, "rpc-down", "Flare RPC is responding again.");
       }
       await syncRpcCounters(store);
-      return { ok: true, head, last, empty: true };
+      const watchCount = (await store.getAllWatches()).length;
+      log.info("poll idle", { head, last, watchCount });
+      return { ok: true, head, last, empty: true, lag: last == null ? null : Math.max(0, head - last), watchCount };
     }
 
-    await processRange({
+    const watches = await store.getAllWatches();
+    if (!watches.length) {
+      log.warn("no watches in database; blocks will advance without alerts");
+    }
+
+    const scanResult = await processRange({
       from: range.from,
       to: range.to,
       store,
@@ -303,10 +328,21 @@ async function runPoll(overrides = {}) {
       shouldStop: () => stopped || Boolean(overrides.shouldStop && overrides.shouldStop()),
       dryRun: overrides.dryRun,
       sleep: overrides.sleep,
+      watches,
     });
 
     const cursor = await store.getLastProcessedBlock();
     const lag = cursor == null ? head : Math.max(0, head - cursor);
+    log.info("poll complete", {
+      from: range.from,
+      to: range.to,
+      head,
+      cursor,
+      lag,
+      capped: range.capped,
+      matched: scanResult.matched,
+      watchCount: watches.length,
+    });
     await store.noteBlockLag(lag);
     await syncRpcCounters(store);
     rpcDownSince = null;

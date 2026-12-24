@@ -358,6 +358,15 @@ function createApi(db) {
       }
     },
 
+    async abandonUnsentNotification(chatId, txHash) {
+      const result = await run(
+        db,
+        "DELETE FROM notified_transactions WHERE chatId = ? AND txHash = ? AND sent = 0",
+        [String(chatId), String(txHash).toLowerCase()]
+      );
+      return result.changes > 0;
+    },
+
     async markNotificationSent(chatId, txHash) {
       const result = await run(
         db,
