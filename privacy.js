@@ -21,11 +21,6 @@ function isAdminChat(chatId, env = process.env) {
   return String(chatId).trim() === admin;
 }
 
-/** @deprecated single-operator migration; off by default for public bots */
-function allowConsolidateWatchesToAdmin(env = process.env) {
-  return truthyEnv("CONSOLIDATE_WATCHES_TO_ADMIN", env);
-}
-
 function showGlobalBotMetrics(chatId, env = process.env) {
   return isAdminChat(chatId, env);
 }
@@ -70,7 +65,6 @@ function buildHelpText(chatId, env = process.env) {
 module.exports = {
   getAdminChatId,
   isAdminChat,
-  allowConsolidateWatchesToAdmin,
   showGlobalBotMetrics,
   dmOnlyEnabled,
   isPrivateTelegramChat,
