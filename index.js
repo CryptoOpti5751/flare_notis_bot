@@ -17,6 +17,12 @@ async function main() {
   const dbPath = resolveDbPath();
   const store = await openStore(dbPath);
   setDefaultStore(store);
+  const startupWatches = await store.getAllWatches();
+  log.info("startup watch summary", {
+    dbPath,
+    watchCount: startupWatches.length,
+    watchChatIds: [...new Set(startupWatches.map((w) => String(w.chatId)))],
+  });
 
   let server = null;
   if (process.env.PORT) {
