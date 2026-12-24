@@ -4,7 +4,13 @@ const os = require("os");
 const path = require("path");
 const sqlite3 = require("sqlite3").verbose();
 const { openStore } = require("../db");
-const { computeScanRange, processRange, runPoll, resetWatcherForTests } = require("../flareWatcher");
+const {
+  computeScanRange,
+  processRange,
+  runPoll,
+  pollDelayMs,
+  resetWatcherForTests,
+} = require("../flareWatcher");
 
 function providerFor(head, blocks) {
   return {
@@ -25,6 +31,28 @@ function providerFor(head, blocks) {
       };
     },
   };
+}
+
+function testPollDelayMs() {
+  const poll = process.env.POLL_INTERVAL_MS;
+  const catchup = process.env.POLL_CATCHUP_INTERVAL_MS;
+  process.env.POLL_INTERVAL_MS = "30000";
+  delete process.env.POLL_CATCHUP_INTERVAL_MS;
+  assert.strictEqual(pollDelayMs({ ok: true, lag: 0, capped: false }), 30_000);
+  assert.strictEqual(pollDelayMs({ ok: true, lag: 5, capped: false }), 2_000);
+  assert.strictEqual(pollDelayMs({ ok: true, lag: 0, capped: true }), 2_000);
+  process.env.POLL_CATCHUP_INTERVAL_MS = "500";
+  assert.strictEqual(pollDelayMs({ ok: true, lag: 1 }), 500);
+  if (poll == null) {
+    delete process.env.POLL_INTERVAL_MS;
+  } else {
+    process.env.POLL_INTERVAL_MS = poll;
+  }
+  if (catchup == null) {
+    delete process.env.POLL_CATCHUP_INTERVAL_MS;
+  } else {
+    process.env.POLL_CATCHUP_INTERVAL_MS = catchup;
+  }
 }
 
 async function testRangeMath() {
@@ -150,6 +178,7 @@ async function testExistingClaimsStaySentAfterMigration() {
 }
 
 async function main() {
+  testPollDelayMs();
   await testRangeMath();
   await testCursorPersistsAndCatchupIsCapped();
   await testNullBlockDoesNotAdvanceCursor();
