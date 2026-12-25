@@ -38,6 +38,37 @@ async function testFallbackAfterTimeout() {
   assert.ok(!JSON.stringify(status).includes("secret"));
 }
 
+async function testFallbackAfterIllFormedEvm() {
+  const calls = [];
+  const ill = new Error("could not coalesce error");
+  ill.error = {
+    code: -32000,
+    message: 'rpc: service/method request ill-formed: "eth_blockNumber"',
+  };
+  const primary = {
+    async getBlockNumber() {
+      calls.push("primary");
+      throw ill;
+    },
+  };
+  const fallback = {
+    async getBlockNumber() {
+      calls.push("fallback");
+      return 99;
+    },
+  };
+  const client = createRpcClient({
+    urls: ["https://primary.example/rpc", "https://fallback.example/rpc"],
+    providers: [primary, fallback],
+    retries: 3,
+    backoffMs: 10,
+    sleep: async () => {},
+  });
+  const head = await client.rpcCall((provider) => provider.getBlockNumber());
+  assert.strictEqual(head, 99);
+  assert.deepStrictEqual(calls, ["primary", "fallback"]);
+}
+
 async function testCallExceptionIsNotRetried() {
   let calls = 0;
   const client = createRpcClient({
@@ -67,6 +98,7 @@ async function testCallExceptionIsNotRetried() {
 
 async function main() {
   await testFallbackAfterTimeout();
+  await testFallbackAfterIllFormedEvm();
   await testCallExceptionIsNotRetried();
   console.log("chainRetry.test.js: all assertions passed");
 }

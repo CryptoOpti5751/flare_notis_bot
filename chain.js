@@ -29,6 +29,9 @@ function isRetryableRpcError(err) {
     return true;
   }
   const message = String(err.message || "");
+  if (isIllFormedEvmRpcError(err)) {
+    return true;
+  }
   return /timeout|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|429|502|503|504|rate limit|too many requests|api key|not allowed to access|service unavailable/i.test(
     message
   );
@@ -42,7 +45,65 @@ function trimRpcUrl(value) {
 /** True when the URL clearly targets Flare P-chain, not C-chain EVM JSON-RPC. */
 function looksLikePChainRpcUrl(url) {
   const path = String(url || "").toLowerCase();
-  return /\/ext\/p\b|\/ext\/bc\/p|\/bc\/p\b/.test(path);
+  return /\/ext\/p\/?$|\/ext\/bc\/p\/?$|\/bc\/p\b/.test(path);
+}
+
+/**
+ * Node returns this when eth_* is sent to the P-chain (or other non-EVM) API path.
+ */
+function isIllFormedEvmRpcError(err) {
+  const parts = [
+    err?.message,
+    err?.error?.message,
+    err?.info?.error?.message,
+    err?.shortMessage,
+  ];
+  const text = parts.filter(Boolean).join(" ");
+  return /request ill-formed/i.test(text) && /eth_/i.test(text);
+}
+
+/**
+ * Map common misconfigurations to a working Flare C-chain EVM JSON-RPC URL.
+ */
+function normalizeCChainRpcUrl(url, options = {}) {
+  const trimmed = trimRpcUrl(url);
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const path = parsed.pathname.toLowerCase();
+    if (looksLikePChainRpcUrl(trimmed) && parsed.hostname.endsWith("flare.network")) {
+      const fixed = `${parsed.origin}/ext/C/rpc`;
+      if (options.log !== false) {
+        log.warn("flare rpc url used p-chain path; switching to c-chain evm endpoint", {
+          host: parsed.host,
+        });
+      }
+      return fixed;
+    }
+    if (
+      parsed.hostname === "flare-api.flare.network" &&
+      (path === "" || path === "/")
+    ) {
+      return `${parsed.origin}/ext/C/rpc`;
+    }
+  } catch {
+    return trimmed;
+  }
+  return trimmed;
+}
+
+function formatRpcUserError(err) {
+  if (isIllFormedEvmRpcError(err)) {
+    return (
+      "RPC URL is not a Flare C-chain EVM endpoint (eth_blockNumber was rejected). " +
+      "On Railway, set FLARE_RPC_URL to your Ankr C-chain / Standard EVM URL " +
+      "(https://rpc.ankr.com/flare/<token>) or https://flare-api.flare.network/ext/C/rpc — " +
+      "not the P-chain URL (/ext/P)."
+    );
+  }
+  return String(err?.message || err);
 }
 
 function expectedChainId(env = process.env) {
@@ -151,7 +212,10 @@ function createRpcClient(options = {}) {
 let client = null;
 
 function urlsFromEnv(env = process.env) {
-  return [trimRpcUrl(env.FLARE_RPC_URL), trimRpcUrl(env.FLARE_RPC_FALLBACK_URL)].filter(Boolean);
+  return [
+    normalizeCChainRpcUrl(env.FLARE_RPC_URL, { log: true }),
+    normalizeCChainRpcUrl(env.FLARE_RPC_FALLBACK_URL, { log: false }),
+  ].filter(Boolean);
 }
 
 /**
@@ -163,15 +227,20 @@ async function verifyCChainRpcAtStartup(options = {}) {
   if (!primary) {
     throw new Error("FLARE_RPC_URL is not set");
   }
-  if (looksLikePChainRpcUrl(primary)) {
+  const normalized = normalizeCChainRpcUrl(primary);
+  if (looksLikePChainRpcUrl(normalized || primary)) {
     throw new Error(
       "FLARE_RPC_URL looks like a P-chain endpoint; use Flare C-chain EVM JSON-RPC (eth_*), for example Ankr Standard EVM / C-chain HTTPS URL"
     );
   }
   const call = options.rpcCall || rpcCall;
   const chainId = expectedChainId(env);
-  const network = await call((provider) => provider.getNetwork());
-  const actual = Number(network.chainId);
+  const head = await call((provider) => provider.getBlockNumber());
+  if (!Number.isFinite(Number(head))) {
+    throw new Error("RPC did not return a valid block number; check FLARE_RPC_URL is C-chain EVM JSON-RPC");
+  }
+  const chainIdHex = await call((provider) => provider.send("eth_chainId", []));
+  const actual = Number.parseInt(String(chainIdHex), 16);
   if (actual !== chainId) {
     throw new Error(
       `RPC chain id ${actual} does not match FLARE_CHAIN_ID ${chainId}; check FLARE_RPC_URL is Flare mainnet C-chain`
@@ -230,7 +299,10 @@ function resetChainForTests() {
 module.exports = {
   rpcHost,
   isRetryableRpcError,
+  isIllFormedEvmRpcError,
   looksLikePChainRpcUrl,
+  normalizeCChainRpcUrl,
+  formatRpcUserError,
   trimRpcUrl,
   expectedChainId,
   createRpcClient,
