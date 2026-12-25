@@ -386,6 +386,16 @@
       "name": "Flare ValidatorRewardManager",
       "protocol": "Flare",
       "roles": ["validator_staking_reward_claim"]
+    },
+    "0x43efe3ec5084762f8ba0ddc6478a8c6b27810811": {
+      "name": "FlareForward FTSO 1 bond rewards",
+      "protocol": "FlareForward",
+      "roles": ["flareforward_bond_reward_claim"]
+    },
+    "0x432ebe4bb53a6f606ea6ef23d768e449598ecece": {
+      "name": "FlareForward FTSO 2 bond rewards",
+      "protocol": "FlareForward",
+      "roles": ["flareforward_bond_reward_claim"]
     }
   }
 }
