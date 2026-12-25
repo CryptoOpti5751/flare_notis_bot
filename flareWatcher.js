@@ -3,6 +3,7 @@ const log = require("./log");
 const { rpcCall, getRpcStatus } = require("./chain");
 const { getTokenMeta } = require("./txParse");
 const { describeTransaction } = require("./txDescribe");
+const { augmentTokenTransfersWithFlareRewards } = require("./flareSystemRewards");
 const { enrichFtsoClaimActivity } = require("./ftsoProviders");
 const {
   fetchTransferLogs,
@@ -160,18 +161,24 @@ async function enrichAlert(alert, deps) {
     }
   }
 
+  const transfersWithRewards = augmentTokenTransfersWithFlareRewards(
+    receipt,
+    alert.watch.address,
+    tokenTransfers
+  );
+
   let activity = describeTransaction({
     tx: { ...tx, hash: tx.hash },
     receipt,
     watchAddress: alert.watch.address,
-    tokenTransfers,
+    tokenTransfers: transfersWithRewards,
   });
   activity = await enrichFtsoClaimActivity(activity, { provider });
 
   const priceFn = deps.getTokenPriceInfo || getPrice.getTokenPriceInfo;
   const prices = new Map();
-  for (let i = 0; i < tokenTransfers.length; i += 1) {
-    const transfer = tokenTransfers[i];
+  for (let i = 0; i < transfersWithRewards.length; i += 1) {
+    const transfer = transfersWithRewards[i];
     const info =
       transfer.symbol === "FLR"
         ? await priceFn(null, true)
@@ -182,7 +189,7 @@ async function enrichAlert(alert, deps) {
   const timestamp = alert.timestamp ?? blockTimestamp(deps, alert.blockNumber);
   const text = formatAlertMessage({
     activity,
-    tokenTransfers,
+    tokenTransfers: transfersWithRewards,
     watch: alert.watch,
     tx,
     blockTimestamp: timestamp,

@@ -2,6 +2,7 @@ const { ethers } = require("ethers");
 const flareRouters = require("./flareRouters.json");
 const { describeDigitalDynamixNft } = require("./digitalDynamixNft");
 const { describeHpManaWflrReward } = require("./hpManaRewards");
+const { describeFlareSystemRewardClaim } = require("./flareSystemRewards");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const RNAT_ADDRESS = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
@@ -92,6 +93,9 @@ const METHOD_SELECTORS = {
   "0x3b4aeab4": "Digital Dynamix base NFT mint",
   "0xe27a92c7": "Digital Dynamix NFT fuse",
   "0x5111530b": "HP/Mana Player NFT rewards claim",
+  "0x8e33aba5": "Claim FSP / delegation rewards",
+  "0x15f253fb": "Auto-claim FSP rewards",
+  "0xb2c12192": "Claim validator staking rewards",
 };
 
 const SWAP_SELECTORS = new Set(
@@ -186,6 +190,8 @@ const ROLE_RANK = {
   airdrop_claim: 18,
   rflr_reward_claim: 16,
   hp_mana_reward_claim: 16,
+  fsp_reward_claim: 15,
+  validator_staking_reward_claim: 15,
   swap: 20,
   add_liquidity: 21,
   remove_liquidity: 22,
@@ -604,6 +610,17 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   });
   if (hpManaReward) {
     return { ...hpManaReward, protocol: "HP/Mana" };
+  }
+
+  const flareSystemReward = describeFlareSystemRewardClaim({
+    tx,
+    receipt,
+    watchAddress: watch,
+    selectors,
+    tokenTransfers,
+  });
+  if (flareSystemReward) {
+    return flareSystemReward;
   }
 
   if (flags.nftMintToWatch) {
