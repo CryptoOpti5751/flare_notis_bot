@@ -88,7 +88,7 @@ function hubClaimLog({ logIndex, collectionAddress, tokenIdHex, data }) {
 
   const claims = parseRewardClaimsFromReceipt(receipt, WATCH);
   assert.strictEqual(claims.length, 1);
-  assert.strictEqual(claims[0].tokenId, 202612n);
+  assert.strictEqual(claims[0].rewardPeriodId, 202612n);
   assert.match(claims[0].payoutText, /300/);
   assert.match(claims[0].payoutText, /DYNMX/);
   assert.match(claims[0].payoutText, /WFLR/);
@@ -108,7 +108,7 @@ function hubClaimLog({ logIndex, collectionAddress, tokenIdHex, data }) {
     tokenTransfers: [],
   });
   assert.strictEqual(result.summary, SUMMARY);
-  assert.match(result.detail, /Bullnamix #202612/);
+  assert.match(result.detail, /Bullnamix \(reward period 202612\)/);
   assert.match(result.detail, /DYNMX/);
   assert.match(result.detail, /WFLR/);
 }
@@ -152,7 +152,7 @@ function hubClaimLog({ logIndex, collectionAddress, tokenIdHex, data }) {
     tokenTransfers: [],
   });
   assert.match(result.detail, /Azzerpardi/i);
-  assert.match(result.detail, /#202612/);
+  assert.match(result.detail, /reward period 202612/);
 }
 
 {
@@ -212,8 +212,8 @@ function hubClaimLog({ logIndex, collectionAddress, tokenIdHex, data }) {
 
   const claims = parseRewardClaimsFromReceipt(receipt, WATCH);
   assert.strictEqual(claims.length, 2);
-  assert.strictEqual(claims[0].tokenId, 1n);
-  assert.strictEqual(claims[1].tokenId, 2n);
+  assert.strictEqual(claims[0].rewardPeriodId, 1n);
+  assert.strictEqual(claims[1].rewardPeriodId, 2n);
 
   const detail = describeDigitalDynamixNftReward({
     tx: { from: WATCH, to: DD_NFT_REWARDS_CONTRACT, data: "0xddd5e1b2" },
@@ -221,8 +221,8 @@ function hubClaimLog({ logIndex, collectionAddress, tokenIdHex, data }) {
     watchAddress: WATCH,
     tokenTransfers: [],
   }).detail;
-  assert.match(detail, /Bullnamix #1/);
-  assert.match(detail, /Bullnamix #2/);
+  assert.match(detail, /reward period 1/);
+  assert.match(detail, /reward period 2/);
   assert.ok(detail.includes("\n"));
 }
 
