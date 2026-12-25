@@ -40,7 +40,7 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | yes | Bot token from BotFather. |
-| `FLARE_RPC_URL` | yes | Flare **C-chain** EVM JSON-RPC HTTPS URL (`eth_*`). Use your provider’s **Standard EVM / C-chain** endpoint, not P-chain (`/ext/P`). Example (Ankr): `https://rpc.ankr.com/flare/<your-project-token>`. |
+| `FLARE_RPC_URL` | yes | Flare **C-chain** EVM JSON-RPC HTTPS URL (`eth_*`). Use your provider’s **Standard EVM / C-chain** endpoint, not P-chain (`/ext/P`). Example (Ankr): `https://rpc.ankr.com/flare/<your-project-token>`. Public fallback shape: `https://flare-api.flare.network/ext/C/rpc`. If you paste the official **P-chain** URL (`…/ext/P`), block alerts and `/status` fail with `eth_blockNumber` ill-formed while cross-chain balance polls may still look fine. |
 | `FLARE_RPC_FALLBACK_URL` | no | Second C-chain URL (different host), used after the primary times out or errors. Public emergency fallback: `https://flare-api.flare.network/ext/C/rpc`. |
 | `FLARE_PCHAIN_RPC_URL` | no | Optional P-chain JSON-RPC URL for documentation; balance polling uses the **same host** as `FLARE_RPC_URL` via the Flare SDK (Ankr C-chain project URLs usually work for P-chain API calls on that origin). |
 | `CROSS_CHAIN_POLL_INTERVAL_MS` | no | How often to poll export/import balances. Default `60000` (60s). Minimum `5000`. |

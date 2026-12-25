@@ -1,7 +1,9 @@
 const assert = require("assert");
 const {
   isRetryableRpcError,
+  isIllFormedEvmRpcError,
   looksLikePChainRpcUrl,
+  normalizeCChainRpcUrl,
   trimRpcUrl,
   verifyCChainRpcAtStartup,
   resetChainForTests,
@@ -35,7 +37,7 @@ function testProviderAuthErrorsAreRetryable() {
 
 async function testVerifyRejectsPChainUrl() {
   const prev = process.env.FLARE_RPC_URL;
-  process.env.FLARE_RPC_URL = "https://flare-api.flare.network/ext/P";
+  process.env.FLARE_RPC_URL = "https://rpc.ankr.com/ext/P";
   try {
     await assert.rejects(
       () => verifyCChainRpcAtStartup(),
@@ -51,13 +53,36 @@ async function testVerifyRejectsPChainUrl() {
   }
 }
 
+function testNormalizeFlarePtoC() {
+  assert.strictEqual(
+    normalizeCChainRpcUrl("https://flare-api.flare.network/ext/P", { log: false }),
+    "https://flare-api.flare.network/ext/C/rpc"
+  );
+  assert.strictEqual(
+    normalizeCChainRpcUrl("https://rpc.ankr.com/flare/abc", { log: false }),
+    "https://rpc.ankr.com/flare/abc"
+  );
+}
+
+function testIllFormedErrorDetection() {
+  const err = new Error('rpc: service/method request ill-formed: "eth_blockNumber"');
+  assert.strictEqual(isIllFormedEvmRpcError(err), true);
+  assert.strictEqual(isRetryableRpcError(err), true);
+}
+
 async function testVerifyChainId() {
   await verifyCChainRpcAtStartup({
     env: { FLARE_RPC_URL: "https://primary.example", FLARE_CHAIN_ID: "14" },
     rpcCall: async (fn) =>
       fn({
-        async getNetwork() {
-          return { chainId: 14n, name: "flare" };
+        async getBlockNumber() {
+          return 123;
+        },
+        async send(method) {
+          if (method === "eth_chainId") {
+            return "0xe";
+          }
+          throw new Error(`unexpected ${method}`);
         },
       }),
     getRpcStatus: () => ({ host: "primary.example", role: "primary" }),
@@ -67,6 +92,8 @@ async function testVerifyChainId() {
 async function main() {
   testPChainUrlDetection();
   testTrimRpcUrl();
+  testNormalizeFlarePtoC();
+  testIllFormedErrorDetection();
   testProviderAuthErrorsAreRetryable();
   await testVerifyRejectsPChainUrl();
   await testVerifyChainId();
