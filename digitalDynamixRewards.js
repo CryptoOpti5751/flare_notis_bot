@@ -144,12 +144,7 @@ function formatClaimLine(claim) {
     claim.collectionAddress ||
     "NFT";
   const period = formatRewardPeriodLabel(claim.rewardPeriodId);
-  const headline = period ? `${name} (${period})` : name;
-  const payout = claim.payoutText;
-  if (payout) {
-    return `${headline} — Received ${payout}`;
-  }
-  return headline;
+  return period ? `${name} (${period})` : name;
 }
 
 /** @deprecated Use formatClaimLine */
