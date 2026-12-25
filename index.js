@@ -75,6 +75,9 @@ async function main() {
 
   await store.bumpCounter("restarts", 1);
 
+  const { verifyCChainRpcAtStartup } = require("./chain");
+  await verifyCChainRpcAtStartup();
+
   const { createBot } = require("./bot");
   bot = createBot();
   bot.on("polling_error", (err) => {

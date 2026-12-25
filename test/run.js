@@ -16,6 +16,7 @@ const tests = [
   "blockscout.test.js",
   "commands.test.js",
   "chainRetry.test.js",
+  "chainValidate.test.js",
   "report.test.js",
   "httpHealth.test.js",
   "shutdown.test.js",

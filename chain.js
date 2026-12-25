@@ -24,10 +24,30 @@ function isRetryableRpcError(err) {
   if (code === "NETWORK_ERROR" || code === "TIMEOUT" || code === "SERVER_ERROR") {
     return true;
   }
+  const jsonCode = err?.error?.code ?? err?.info?.error?.code;
+  if (typeof jsonCode === "number" && jsonCode <= -32040 && jsonCode >= -32090) {
+    return true;
+  }
   const message = String(err.message || "");
-  return /timeout|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|429|502|503|504/i.test(
+  return /timeout|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|429|502|503|504|rate limit|too many requests|api key|not allowed to access|service unavailable/i.test(
     message
   );
+}
+
+function trimRpcUrl(value) {
+  const url = String(value ?? "").trim();
+  return url || null;
+}
+
+/** True when the URL clearly targets Flare P-chain, not C-chain EVM JSON-RPC. */
+function looksLikePChainRpcUrl(url) {
+  const path = String(url || "").toLowerCase();
+  return /\/ext\/p\b|\/ext\/bc\/p|\/bc\/p\b/.test(path);
+}
+
+function expectedChainId(env = process.env) {
+  const parsed = Number(env.FLARE_CHAIN_ID ?? 14);
+  return Number.isFinite(parsed) ? parsed : 14;
 }
 
 function buildProvider(url, timeoutMs) {
@@ -130,8 +150,41 @@ function createRpcClient(options = {}) {
 
 let client = null;
 
-function urlsFromEnv() {
-  return [process.env.FLARE_RPC_URL, process.env.FLARE_RPC_FALLBACK_URL].filter(Boolean);
+function urlsFromEnv(env = process.env) {
+  return [trimRpcUrl(env.FLARE_RPC_URL), trimRpcUrl(env.FLARE_RPC_FALLBACK_URL)].filter(Boolean);
+}
+
+/**
+ * Fail fast when FLARE_RPC_URL is wrong (P-chain URL, bad key, wrong network).
+ */
+async function verifyCChainRpcAtStartup(options = {}) {
+  const env = options.env || process.env;
+  const primary = trimRpcUrl(env.FLARE_RPC_URL);
+  if (!primary) {
+    throw new Error("FLARE_RPC_URL is not set");
+  }
+  if (looksLikePChainRpcUrl(primary)) {
+    throw new Error(
+      "FLARE_RPC_URL looks like a P-chain endpoint; use Flare C-chain EVM JSON-RPC (eth_*), for example Ankr Standard EVM / C-chain HTTPS URL"
+    );
+  }
+  const call = options.rpcCall || rpcCall;
+  const chainId = expectedChainId(env);
+  const network = await call((provider) => provider.getNetwork());
+  const actual = Number(network.chainId);
+  if (actual !== chainId) {
+    throw new Error(
+      `RPC chain id ${actual} does not match FLARE_CHAIN_ID ${chainId}; check FLARE_RPC_URL is Flare mainnet C-chain`
+    );
+  }
+  const status =
+    typeof options.getRpcStatus === "function" ? options.getRpcStatus() : getRpcStatus();
+  log.info("flare c-chain rpc ok", {
+    host: status.host,
+    role: status.role,
+    chainId: actual,
+    fallbackConfigured: Boolean(trimRpcUrl(env.FLARE_RPC_FALLBACK_URL)),
+  });
 }
 
 function getClient() {
@@ -177,9 +230,13 @@ function resetChainForTests() {
 module.exports = {
   rpcHost,
   isRetryableRpcError,
+  looksLikePChainRpcUrl,
+  trimRpcUrl,
+  expectedChainId,
   createRpcClient,
   getProvider,
   rpcCall,
   getRpcStatus,
+  verifyCChainRpcAtStartup,
   resetChainForTests,
 };
