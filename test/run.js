@@ -9,6 +9,7 @@ const tests = [
   "flareRouters.test.js",
   "flareLogResolve.test.js",
   "ddMintFuse.test.js",
+  "hpManaRewards.test.js",
   "ftsoProviders.test.js",
   "dbPath.test.js",
   "cursor.test.js",

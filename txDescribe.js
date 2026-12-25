@@ -1,6 +1,7 @@
 const { ethers } = require("ethers");
 const flareRouters = require("./flareRouters.json");
 const { describeDigitalDynamixNft } = require("./digitalDynamixNft");
+const { describeHpManaWflrReward } = require("./hpManaRewards");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const RNAT_ADDRESS = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
@@ -90,6 +91,7 @@ const METHOD_SELECTORS = {
   "0x40c10f19": "Mint ERC20 (not NFT — generic)",
   "0x3b4aeab4": "Digital Dynamix base NFT mint",
   "0xe27a92c7": "Digital Dynamix NFT fuse",
+  "0x5111530b": "HP/Mana Player NFT rewards claim",
 };
 
 const SWAP_SELECTORS = new Set(
@@ -183,6 +185,7 @@ const ROLE_RANK = {
   ftso_reward_claim: 17,
   airdrop_claim: 18,
   rflr_reward_claim: 16,
+  hp_mana_reward_claim: 16,
   swap: 20,
   add_liquidity: 21,
   remove_liquidity: 22,
@@ -318,6 +321,7 @@ function finalizeDescription(base, flareTarget) {
     nft_mint: "NFT mint",
     nft_fuse: "NFT fuse",
     nft_traits: "NFT trait transfer",
+    hp_mana_reward_claim: "HP/Mana Player NFT rewards claim",
   };
 
   for (const role of flareTarget.roles) {
@@ -590,6 +594,16 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   });
   if (ddNft) {
     return finalizeDescription(ddNft, flareTarget);
+  }
+
+  const hpManaReward = describeHpManaWflrReward({
+    tx,
+    selectors,
+    watchAddress: watch,
+    tokenTransfers,
+  });
+  if (hpManaReward) {
+    return { ...hpManaReward, protocol: "HP/Mana" };
   }
 
   if (flags.nftMintToWatch) {
