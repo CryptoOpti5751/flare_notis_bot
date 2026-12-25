@@ -108,9 +108,8 @@ function hubClaimLog({ logIndex, collectionAddress, tokenIdHex, data }) {
     tokenTransfers: [],
   });
   assert.strictEqual(result.summary, SUMMARY);
-  assert.match(result.detail, /Bullnamix \(reward period 202612\)/);
-  assert.match(result.detail, /DYNMX/);
-  assert.match(result.detail, /WFLR/);
+  assert.match(result.detail, /^Bullnamix \(reward period 202612\)$/);
+  assert.doesNotMatch(result.detail, /Received/);
 }
 
 {
