@@ -371,6 +371,11 @@
       "protocol": "Digital Dynamix",
       "roles": ["nft_fuse"]
     },
+    "0xe4840f6d088e782b0e0a96baadf7114c064f9c66": {
+      "name": "Digital Dynamix NFT rewards",
+      "protocol": "Digital Dynamix",
+      "roles": ["dd_nft_reward_claim"]
+    },
 
     "0xcb35b91a9f9b43d692537ccc528ebffc885603e8": {
       "name": "HP/Mana Player NFT rewards",

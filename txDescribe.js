@@ -1,6 +1,7 @@
 const { ethers } = require("ethers");
 const flareRouters = require("./flareRouters.json");
 const { describeDigitalDynamixNft } = require("./digitalDynamixNft");
+const { describeDigitalDynamixNftReward } = require("./digitalDynamixRewards");
 const { describeHpManaWflrReward } = require("./hpManaRewards");
 const { describeFlareForwardBondReward } = require("./flareForwardBondRewards");
 const { describeFlareSystemRewardClaim } = require("./flareSystemRewards");
@@ -93,6 +94,7 @@ const METHOD_SELECTORS = {
   "0x40c10f19": "Mint ERC20 (not NFT — generic)",
   "0x3b4aeab4": "Digital Dynamix base NFT mint",
   "0xe27a92c7": "Digital Dynamix NFT fuse",
+  "0xddd5e1b2": "Digital Dynamix NFT reward claim",
   "0x5111530b": "HP/Mana Player NFT rewards claim",
   "0x8e33aba5": "Claim FSP / delegation rewards",
   "0x15f253fb": "Auto-claim FSP rewards",
@@ -192,6 +194,7 @@ const ROLE_RANK = {
   rflr_reward_claim: 16,
   hp_mana_reward_claim: 16,
   flareforward_bond_reward_claim: 16,
+  dd_nft_reward_claim: 16,
   fsp_reward_claim: 15,
   validator_staking_reward_claim: 15,
   swap: 20,
@@ -602,6 +605,15 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   });
   if (ddNft) {
     return finalizeDescription(ddNft, flareTarget);
+  }
+
+  const ddNftReward = describeDigitalDynamixNftReward({
+    tx,
+    watchAddress: watch,
+    tokenTransfers,
+  });
+  if (ddNftReward) {
+    return ddNftReward;
   }
 
   const hpManaReward = describeHpManaWflrReward({
