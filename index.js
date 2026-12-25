@@ -55,6 +55,7 @@ async function main() {
   const watcher = require("./flareWatcher");
   let stopHeartbeat = () => {};
   let stopReport = () => {};
+  let stopCrossChain = () => {};
   require("./shutdown").installSignalHandlers({
     stopPolling: () => (bot ? bot.stopPolling() : Promise.resolve()),
     stopWatcher: () => watcher.stopWatcher(),
@@ -63,6 +64,7 @@ async function main() {
       clearInterval(refresh);
       stopHeartbeat();
       stopReport();
+      stopCrossChain();
     },
     releaseLock: () => store.releaseLock(owner),
     closeServer: () =>
@@ -95,6 +97,7 @@ async function main() {
   log.info("telegram polling started");
 
   watcher.startWatcher({ bot, store });
+  stopCrossChain = require("./crossChainWatcher").startCrossChainWatcher({ bot, store });
 
   stopHeartbeat = require("./heartbeat").startHeartbeat();
   stopReport = require("./report").startWeeklyReport({ bot, store });

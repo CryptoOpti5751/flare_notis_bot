@@ -69,6 +69,8 @@ async function migrate(db) {
       chatId TEXT,
       address TEXT,
       nickname TEXT,
+      p_address TEXT,
+      cross_chain_alerts INTEGER NOT NULL DEFAULT 1,
       UNIQUE(chatId, address)
     );
     CREATE TABLE IF NOT EXISTS notified_transactions (
@@ -98,6 +100,17 @@ async function migrate(db) {
     );
   }
 
+  const watcherColumns = await all(db, "PRAGMA table_info(watchers)");
+  if (!watcherColumns.some((column) => column.name === "p_address")) {
+    await run(db, "ALTER TABLE watchers ADD COLUMN p_address TEXT");
+  }
+  if (!watcherColumns.some((column) => column.name === "cross_chain_alerts")) {
+    await run(
+      db,
+      "ALTER TABLE watchers ADD COLUMN cross_chain_alerts INTEGER NOT NULL DEFAULT 1"
+    );
+  }
+
   await normalizeWatchersTable(db);
 }
 
@@ -105,10 +118,32 @@ function pickPreferredWatch(existing, candidate) {
   if (!existing) {
     return candidate;
   }
-  if (!existing.nickname && candidate.nickname) {
-    return { ...existing, nickname: candidate.nickname };
+  const merged = { ...existing };
+  if (!merged.nickname && candidate.nickname) {
+    merged.nickname = candidate.nickname;
   }
-  return existing;
+  if (!merged.p_address && candidate.p_address) {
+    merged.p_address = candidate.p_address;
+  }
+  if (
+    merged.cross_chain_alerts === 0 &&
+    candidate.cross_chain_alerts != null &&
+    candidate.cross_chain_alerts !== 0
+  ) {
+    merged.cross_chain_alerts = candidate.cross_chain_alerts;
+  }
+  return merged;
+}
+
+function crossChainStatePrefix(chatId, address) {
+  const addr = address ? String(address).toLowerCase() : "";
+  return `cross:${String(chatId).trim()}:${addr}`;
+}
+
+async function clearCrossChainStateForChat(db, chatId, address = null) {
+  const prefix = crossChainStatePrefix(chatId, address || "");
+  const pattern = address ? `${prefix}%` : `cross:${String(chatId).trim()}:%`;
+  await run(db, "DELETE FROM bot_state WHERE key LIKE ?", [pattern]);
 }
 
 /**
@@ -117,7 +152,7 @@ function pickPreferredWatch(existing, candidate) {
 async function normalizeWatchersTable(db) {
   const rows = await all(
     db,
-    "SELECT rowid, chatId, address, nickname FROM watchers ORDER BY rowid"
+    "SELECT rowid, chatId, address, nickname, p_address, cross_chain_alerts FROM watchers ORDER BY rowid"
   );
   if (!rows.length) {
     return { changed: false, count: 0 };
@@ -131,7 +166,15 @@ async function normalizeWatchersTable(db) {
       continue;
     }
     const key = `${chatId}\0${address}`;
-    const candidate = { chatId, address, nickname: row.nickname || null };
+    const crossChainAlerts =
+      row.cross_chain_alerts == null || Number(row.cross_chain_alerts) !== 0 ? 1 : 0;
+    const candidate = {
+      chatId,
+      address,
+      nickname: row.nickname || null,
+      p_address: row.p_address || null,
+      cross_chain_alerts: crossChainAlerts,
+    };
     byChatAddr.set(key, pickPreferredWatch(byChatAddr.get(key), candidate));
   }
 
@@ -154,8 +197,15 @@ async function normalizeWatchersTable(db) {
   for (const watch of byChatAddr.values()) {
     await run(
       db,
-      "INSERT INTO watchers (chatId, address, nickname) VALUES (?, ?, ?)",
-      [watch.chatId, watch.address, watch.nickname]
+      `INSERT INTO watchers (chatId, address, nickname, p_address, cross_chain_alerts)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        watch.chatId,
+        watch.address,
+        watch.nickname,
+        watch.p_address || null,
+        watch.cross_chain_alerts == null ? 1 : watch.cross_chain_alerts,
+      ]
     );
   }
   return { changed: true, count: byChatAddr.size };
@@ -214,7 +264,8 @@ function createApi(db) {
       const normalized = String(address).toLowerCase();
       const result = await run(
         db,
-        "INSERT OR IGNORE INTO watchers (chatId, address, nickname) VALUES (?, ?, ?)",
+        `INSERT OR IGNORE INTO watchers (chatId, address, nickname, cross_chain_alerts)
+         VALUES (?, ?, ?, 1)`,
         [String(chatId).trim(), normalized, nickname]
       );
       if (result.changes === 0 && nickname) {
@@ -230,10 +281,12 @@ function createApi(db) {
 
     async removeWatch(chatId, address) {
       const normalized = String(address).toLowerCase();
+      const id = String(chatId).trim();
+      await clearCrossChainStateForChat(db, id, normalized);
       const result = await run(
         db,
         "DELETE FROM watchers WHERE chatId = ? AND lower(address) = ?",
-        [String(chatId).trim(), normalized]
+        [id, normalized]
       );
       return { removed: result.changes > 0 };
     },
@@ -246,10 +299,17 @@ function createApi(db) {
         "DELETE FROM notified_transactions WHERE trim(chatId) = ?",
         [id]
       );
+      await clearCrossChainStateForChat(db, id);
       return {
         watchesRemoved: watches.changes,
         notificationsRemoved: notifications.changes,
       };
+    },
+
+    async clearCrossChainStateForWatch(chatId, address) {
+      const id = String(chatId).trim();
+      const addr = String(address).toLowerCase();
+      await clearCrossChainStateForChat(db, id, addr);
     },
 
     async pruneSentNotificationsBefore(cutoffMs) {
@@ -269,7 +329,8 @@ function createApi(db) {
       const id = String(chatId).trim();
       return all(
         db,
-        "SELECT address, nickname FROM watchers WHERE trim(chatId) = ? ORDER BY rowid",
+        `SELECT address, nickname, p_address, cross_chain_alerts
+         FROM watchers WHERE trim(chatId) = ? ORDER BY rowid`,
         [id]
       );
     },
@@ -291,8 +352,36 @@ function createApi(db) {
     async getAllWatches() {
       return all(
         db,
-        "SELECT chatId, address, nickname FROM watchers ORDER BY rowid"
+        `SELECT chatId, address, nickname, p_address, cross_chain_alerts
+         FROM watchers ORDER BY rowid`
       );
+    },
+
+    async getCrossChainWatches() {
+      return all(
+        db,
+        `SELECT chatId, address, nickname, p_address, cross_chain_alerts
+         FROM watchers WHERE cross_chain_alerts != 0 ORDER BY rowid`
+      );
+    },
+
+    async setWatchPAddress(chatId, address, pAddress) {
+      const result = await run(
+        db,
+        "UPDATE watchers SET p_address = ? WHERE trim(chatId) = ? AND lower(address) = ?",
+        [pAddress, String(chatId).trim(), String(address).toLowerCase()]
+      );
+      return result.changes === 1;
+    },
+
+    async setCrossChainAlerts(chatId, address, enabled) {
+      const flag = enabled ? 1 : 0;
+      const result = await run(
+        db,
+        `UPDATE watchers SET cross_chain_alerts = ? WHERE trim(chatId) = ? AND lower(address) = ?`,
+        [flag, String(chatId).trim(), String(address).toLowerCase()]
+      );
+      return result.changes === 1;
     },
 
     /**
