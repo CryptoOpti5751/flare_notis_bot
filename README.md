@@ -46,6 +46,12 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | `CROSS_CHAIN_POLL_INTERVAL_MS` | no | How often to poll export/import balances. Default `60000` (60s). Minimum `5000`. |
 | `CROSS_CHAIN_DISABLED` | no | `1` / `true` disables the cross-chain poller entirely. |
 | `CROSS_CHAIN_ALERT_EXISTING_STUCK` | no | Default on: alert once when a newly linked wallet already has funds waiting to import. Set `0` to skip that first snapshot. |
+| `VALIDATOR_STAKING_REWARDS_DISABLED` | no | `1` skips **R1** validator staking reward claimable alerts. |
+| `VALIDATOR_STAKING_REWARD_MIN_FLR` | no | Minimum claimable FLR before R1 alerts (default `1`). |
+| `VALIDATOR_STAKING_REWARD_STEP_FLR` | no | R1 re-alert bucket size in FLR as rewards accrue (default `1`). |
+| `STAKE_DELTA_MIN_FLR` | no | Minimum unstaked FLR change to fire **S4** (default `1`). |
+| `STAKE_UNLOCKED_NUDGE_DAYS` | no | Days after **S4** before **S6** nudge if FLR still on P-chain (default `3`). |
+| `STAKE_UNLOCKED_MIN_FLR_ON_P` | no | Minimum P-chain liquid balance for **S6** (default `10`). |
 | `FLARE_CHAIN_ID` | no | Default `14` (Flare mainnet). |
 | `DB_PATH` | on Railway | SQLite file. Example: `/data/watchers.db`. |
 | `WATCHERS_DB_PATH` | no | Older name for the same setting. `DB_PATH` wins. |
