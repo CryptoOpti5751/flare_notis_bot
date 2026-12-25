@@ -1,7 +1,7 @@
 const { ethers } = require("ethers");
 const log = require("./log");
 const { redact } = require("./log");
-const { rpcCall, getRpcStatus } = require("./chain");
+const { rpcCall, getRpcStatus, formatRpcUserError } = require("./chain");
 const { getTokenPriceInfo, getPriceSourceHealth } = require("./price");
 const { debugTransaction } = require("./debugTx");
 const { getWatcherRuntime } = require("./flareWatcher");
@@ -354,7 +354,7 @@ function registerCommands(bot, { store }) {
       rpcLine = `RPC head: ${head}`;
     } catch (err) {
       ok = false;
-      rpcLine = `RPC: FAIL ${redact(err.message)}`;
+      rpcLine = `RPC: FAIL ${redact(formatRpcUserError(err))}`;
     }
     try {
       const info = await getTokenPriceInfo(null, true);

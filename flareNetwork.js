@@ -1,6 +1,6 @@
 const { Network } = require("@flarenetwork/flare-tx-sdk");
 const { utils: flarejsUtils } = require("@flarenetwork/flarejs");
-const { trimRpcUrl, looksLikePChainRpcUrl } = require("./chain");
+const { trimRpcUrl, looksLikePChainRpcUrl, normalizeCChainRpcUrl } = require("./chain");
 const log = require("./log");
 
 const HRP = "flare";
@@ -28,7 +28,10 @@ let network = null;
 function getFlareNetwork(env = process.env) {
   if (!network) {
     network = Network.FLARE;
-    const rpc = trimRpcUrl(env.FLARE_RPC_URL) || network.rpc;
+    const rpc =
+      normalizeCChainRpcUrl(trimRpcUrl(env.FLARE_RPC_URL) || network.rpc, {
+        log: false,
+      }) || network.rpc;
     network.rpc = rpc;
     const pRpc = trimRpcUrl(env.FLARE_PCHAIN_RPC_URL);
     if (pRpc) {
