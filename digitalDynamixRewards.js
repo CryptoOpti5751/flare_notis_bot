@@ -1,8 +1,11 @@
 const { ethers } = require("ethers");
+const { erc20Iface } = require("./txParse");
 const { lookupDdContract } = require("./digitalDynamixNft");
 
 const DD_NFT_REWARDS_CONTRACT =
   "0xe4840f6d088e782b0e0a96baadf7114c064f9c66";
+const DYNMX_CONTRACT = "0x79bc03d5cfa057fa805f3eed30b8b3b2ae8a3f81";
+const WFLR_CONTRACT = "0x1d80c49bbbcd1c0911346656b529df9e5c2f783d";
 
 const SUMMARY = "Digital Dynamix NFT reward claim";
 const DD_PROTOCOL = "Digital Dynamix";
@@ -14,6 +17,11 @@ const DD_NFT_REWARD_SELECTOR = "0xddd5e1b2";
 const DD_REWARD_CLAIMED_TOPIC =
   "0xe01dfa3d99f603e1f97155c860de5fae85117a2ee58e9e17f89054123378c66d";
 
+const KNOWN_REWARD_TOKEN_SYMBOL = new Map([
+  [DYNMX_CONTRACT, "DYNMX"],
+  [WFLR_CONTRACT, "WFLR"],
+]);
+
 const claimIface = new ethers.Interface([
   "function claim(uint256 tokenId, address collection)",
 ]);
@@ -21,6 +29,10 @@ const claimIface = new ethers.Interface([
 function normalizeAddress(addr) {
   if (!addr) return null;
   return addr.toLowerCase();
+}
+
+function logIndexOf(log) {
+  return Number(log?.logIndex ?? log?.index ?? 0);
 }
 
 function isDdNftRewardsContract(address) {
@@ -40,39 +52,152 @@ function displayCollectionName(meta) {
     .trim();
 }
 
+function tokenSymbol(contractAddress) {
+  const addr = normalizeAddress(contractAddress);
+  return KNOWN_REWARD_TOKEN_SYMBOL.get(addr) || null;
+}
+
 /**
- * @returns {{ collectionAddress: string, tokenId: bigint, meta: object|null }[]}
+ * Hub log data: uint256 count, then `count` reward amounts (wei).
+ * @returns {bigint[]}
+ */
+function parseAmountsFromHubData(data) {
+  if (!data || data === "0x") return [];
+  const hex = data.slice(2);
+  const words = [];
+  for (let i = 0; i < hex.length; i += 64) {
+    words.push(BigInt(`0x${hex.slice(i, i + 64)}`));
+  }
+  if (!words.length) return [];
+  const count = Number(words[0]);
+  if (count > 0 && count < 32 && words.length >= count + 1) {
+    return words.slice(1, 1 + count);
+  }
+  return words;
+}
+
+/**
+ * ERC-20 transfers from rewards hub to watch between two log indexes.
+ * @returns {{ contract: string, symbol: string, value: bigint, amount: string }[]}
+ */
+function hubPayoutTransfers(receipt, watchAddress, afterLogIndex, beforeLogIndex) {
+  const watch = normalizeAddress(watchAddress);
+  const hub = DD_NFT_REWARDS_CONTRACT;
+  const out = [];
+
+  for (const log of receipt?.logs || []) {
+    const idx = logIndexOf(log);
+    if (idx <= afterLogIndex || idx >= beforeLogIndex) continue;
+    let parsed;
+    try {
+      parsed = erc20Iface.parseLog(log);
+    } catch {
+      continue;
+    }
+    if (!parsed || parsed.name !== "Transfer") continue;
+    const from = normalizeAddress(parsed.args.from);
+    const to = normalizeAddress(parsed.args.to);
+    if (from !== hub || to !== watch) continue;
+    const contract = normalizeAddress(log.address);
+    const symbol = tokenSymbol(contract) || "TOKEN";
+    const value = BigInt(parsed.args.value);
+    out.push({
+      contract,
+      symbol,
+      value,
+      amount: ethers.formatUnits(value, 18),
+    });
+  }
+
+  return out;
+}
+
+function formatPayoutParts(amounts, transfers) {
+  if (!amounts.length) return null;
+  const parts = [];
+  for (let i = 0; i < amounts.length; i += 1) {
+    const transfer = transfers[i];
+    const wei = amounts[i];
+    if (transfer && transfer.value === wei) {
+      parts.push(`${transfer.amount} ${transfer.symbol}`);
+      continue;
+    }
+    if (transfer?.symbol) {
+      parts.push(`${ethers.formatUnits(wei, 18)} ${transfer.symbol}`);
+      continue;
+    }
+    parts.push(ethers.formatUnits(wei, 18));
+  }
+  return parts.length ? parts.join(", ") : null;
+}
+
+function formatNftClaimLine(claim) {
+  const name =
+    displayCollectionName(claim.meta) ||
+    claim.collectionAddress ||
+    "NFT";
+  const id =
+    claim.tokenId != null && claim.tokenId > 0n
+      ? ` #${claim.tokenId.toString()}`
+      : "";
+  const payout = claim.payoutText;
+  if (payout) {
+    return `${name}${id} — Received ${payout}`;
+  }
+  return `${name}${id}`;
+}
+
+/**
+ * @returns {object[]}
  */
 function parseRewardClaimsFromReceipt(receipt, watchAddress) {
   const watch = normalizeAddress(watchAddress);
   const claims = [];
   const seen = new Set();
+  const hubLogs = (receipt?.logs || [])
+    .filter(
+      (log) =>
+        normalizeAddress(log.address) === DD_NFT_REWARDS_CONTRACT &&
+        log.topics?.[0] === DD_REWARD_CLAIMED_TOPIC &&
+        topicToAddress(log.topics[1]) === watch
+    )
+    .sort((a, b) => logIndexOf(a) - logIndexOf(b));
 
-  for (const log of receipt?.logs || []) {
-    if (normalizeAddress(log.address) !== DD_NFT_REWARDS_CONTRACT) continue;
-    if (!log.topics?.length || log.topics[0] !== DD_REWARD_CLAIMED_TOPIC) continue;
-
-    const claimer = topicToAddress(log.topics[1]);
-    if (claimer !== watch) continue;
-
+  let previousHubIndex = -1;
+  for (const log of hubLogs) {
     const collectionAddress = topicToAddress(log.topics[3]);
     if (!collectionAddress) continue;
 
     let tokenId = 0n;
-    if (log.topics[2]) {
-      try {
-        tokenId = BigInt(log.topics[2]);
-      } catch {
-        tokenId = 0n;
-      }
+    try {
+      tokenId = BigInt(log.topics[2] ?? 0);
+    } catch {
+      tokenId = 0n;
     }
 
     const key = `${collectionAddress}:${tokenId}`;
     if (seen.has(key)) continue;
     seen.add(key);
 
+    const hubIdx = logIndexOf(log);
+    const amounts = parseAmountsFromHubData(log.data);
+    const transfers = hubPayoutTransfers(
+      receipt,
+      watch,
+      previousHubIndex,
+      hubIdx
+    );
+    const payoutText = formatPayoutParts(amounts, transfers);
+
     const meta = lookupDdContract(collectionAddress);
-    claims.push({ collectionAddress, tokenId, meta });
+    claims.push({
+      collectionAddress,
+      tokenId,
+      meta,
+      payoutText,
+      logIndex: hubIdx,
+    });
+    previousHubIndex = hubIdx;
   }
 
   return claims;
@@ -95,6 +220,8 @@ function parseRewardClaimFromCalldata(tx, watchAddress) {
       collectionAddress,
       tokenId: BigInt(parsed.args.tokenId ?? 0),
       meta: lookupDdContract(collectionAddress),
+      payoutText: null,
+      logIndex: null,
     };
   } catch {
     return null;
@@ -107,27 +234,13 @@ function getSelector(tx) {
   return data.slice(0, 10).toLowerCase();
 }
 
-function resolveRewardCollections({ tx, receipt, watchAddress }) {
+function resolveRewardClaims({ tx, receipt, watchAddress }) {
   const fromReceipt = parseRewardClaimsFromReceipt(receipt, watchAddress);
   if (fromReceipt.length) {
     return fromReceipt;
   }
   const fromCalldata = parseRewardClaimFromCalldata(tx, watchAddress);
   return fromCalldata ? [fromCalldata] : [];
-}
-
-function formatCollectionDetail(claims) {
-  const labels = [];
-  const seen = new Set();
-  for (const claim of claims) {
-    const label =
-      displayCollectionName(claim.meta) || claim.collectionAddress || null;
-    if (!label || seen.has(label)) continue;
-    seen.add(label);
-    labels.push(label);
-  }
-  if (!labels.length) return undefined;
-  return labels.join(", ");
 }
 
 function rewardTransfers(tokenTransfers, watchAddress, contractAddress) {
@@ -160,16 +273,27 @@ function formatTransferDetail(transfers, watch) {
   return undefined;
 }
 
-function buildRewardDetail({ claims, tokenTransfers, watch }) {
-  const collectionPart = formatCollectionDetail(claims);
-  const transferPart = formatTransferDetail(
+function buildRewardDetail({ claims, tokenTransfers, watch, receipt }) {
+  const withPayout = claims.filter((c) => c.payoutText);
+  if (withPayout.length) {
+    return withPayout.map(formatNftClaimLine).join("\n");
+  }
+
+  if (claims.length) {
+    return claims.map(formatNftClaimLine).join("\n");
+  }
+
+  if (receipt) {
+    const reparsed = parseRewardClaimsFromReceipt(receipt, watch);
+    if (reparsed.some((c) => c.payoutText)) {
+      return reparsed.map(formatNftClaimLine).join("\n");
+    }
+  }
+
+  return formatTransferDetail(
     rewardTransfers(tokenTransfers, watch, DD_NFT_REWARDS_CONTRACT),
     watch
   );
-  if (collectionPart && transferPart) {
-    return `${collectionPart} — ${transferPart}`;
-  }
-  return collectionPart || transferPart;
 }
 
 /**
@@ -192,7 +316,7 @@ function describeDigitalDynamixNftReward({
     watch,
     DD_NFT_REWARDS_CONTRACT
   );
-  const claims = resolveRewardCollections({ tx, receipt, watchAddress });
+  const claims = resolveRewardClaims({ tx, receipt, watchAddress });
 
   if (from !== watch && !viaContract.length && !claims.length) {
     return null;
@@ -201,7 +325,7 @@ function describeDigitalDynamixNftReward({
   return {
     category: "dd_nft_reward_claim",
     summary: SUMMARY,
-    detail: buildRewardDetail({ claims, tokenTransfers, watch }),
+    detail: buildRewardDetail({ claims, tokenTransfers, watch, receipt }),
     protocol: DD_PROTOCOL,
   };
 }
@@ -212,8 +336,10 @@ module.exports = {
   DD_REWARD_CLAIMED_TOPIC,
   SUMMARY,
   isDdNftRewardsContract,
+  parseAmountsFromHubData,
   parseRewardClaimsFromReceipt,
   parseRewardClaimFromCalldata,
   displayCollectionName,
+  formatNftClaimLine,
   describeDigitalDynamixNftReward,
 };
