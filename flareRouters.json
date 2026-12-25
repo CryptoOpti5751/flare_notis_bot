@@ -350,6 +350,21 @@
       "name": "Block Bonez trait crates",
       "protocol": "Digital Dynamix",
       "roles": ["nft_mint"]
+    },
+    "0x54ac16df7ef5ba1869ca0764aff66da08eebf03c": {
+      "name": "Borg (base mint)",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0x10e6aad5b104c2a94d6c1d44243c29396f2f375c": {
+      "name": "Borg protocol",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
+    },
+    "0xae4576c9d96e5082e6dfc0e14d7eb70a4dfeeb7d": {
+      "name": "Borg traits",
+      "protocol": "Digital Dynamix",
+      "roles": ["nft_mint"]
     }
   }
 }
