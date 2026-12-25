@@ -1,5 +1,6 @@
 const { ethers } = require("ethers");
 const { erc20Iface } = require("./txParse");
+const { watchInitiatedRewardClaim } = require("./flareSystemRewards");
 
 const TRANSFER_TOPIC = ethers.id("Transfer(address,address,uint256)");
 
@@ -283,7 +284,9 @@ function alertsForBlock({ blockNumber, block, logs, internalItems, watches }) {
           transfers.push(native);
         }
       }
-      if (!transfers.length) {
+      const rewardClaimWithoutTransfer =
+        entry.tx && watchInitiatedRewardClaim(entry.tx, addr);
+      if (!transfers.length && !rewardClaimWithoutTransfer) {
         continue;
       }
       alerts.push({
