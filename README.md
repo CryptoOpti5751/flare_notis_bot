@@ -28,6 +28,9 @@ npm test
 | `/health` | One RPC call and one FLR price check. |
 | `/debugtx <txHash> [watchAddress]` | Classify a transaction. Does not send an alert. |
 | `/forget` | Delete all watches and notification history for this chat. |
+| `/crosschain on\|off [address]` | Toggle C↔P export/import alerts (on by default for new watches). |
+| `/crosschain status` | Per-watch link status and cross-chain poller health. |
+| `/setpaddress <0x> <P-address>` | Manually link a watched wallet to its P-chain address. |
 | `/help` | Show the command list. |
 
 ## Environment
@@ -39,6 +42,10 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | `TELEGRAM_BOT_TOKEN` | yes | Bot token from BotFather. |
 | `FLARE_RPC_URL` | yes | Flare **C-chain** EVM JSON-RPC HTTPS URL (`eth_*`). Use your provider’s **Standard EVM / C-chain** endpoint, not P-chain (`/ext/P`). Example (Ankr): `https://rpc.ankr.com/flare/<your-project-token>`. |
 | `FLARE_RPC_FALLBACK_URL` | no | Second C-chain URL (different host), used after the primary times out or errors. Public emergency fallback: `https://flare-api.flare.network/ext/C/rpc`. |
+| `FLARE_PCHAIN_RPC_URL` | no | Optional P-chain JSON-RPC URL for documentation; balance polling uses the **same host** as `FLARE_RPC_URL` via the Flare SDK (Ankr C-chain project URLs usually work for P-chain API calls on that origin). |
+| `CROSS_CHAIN_POLL_INTERVAL_MS` | no | How often to poll export/import balances. Default `60000` (60s). Minimum `5000`. |
+| `CROSS_CHAIN_DISABLED` | no | `1` / `true` disables the cross-chain poller entirely. |
+| `CROSS_CHAIN_ALERT_EXISTING_STUCK` | no | Default on: alert once when a newly linked wallet already has funds waiting to import. Set `0` to skip that first snapshot. |
 | `FLARE_CHAIN_ID` | no | Default `14` (Flare mainnet). |
 | `DB_PATH` | on Railway | SQLite file. Example: `/data/watchers.db`. |
 | `WATCHERS_DB_PATH` | no | Older name for the same setting. `DB_PATH` wins. |
@@ -74,7 +81,9 @@ If `DB_PATH` and `WATCHERS_DB_PATH` are both unset, the bot uses `./watchers.db`
 
 ## What gets stored
 
-`watchers` (chat id, address, optional nickname), `notified_transactions` (per-chat dedupe; sent rows are pruned after `NOTIFICATION_RETENTION_DAYS`), `bot_state` (cursor, report counters, prune timestamps), and a single-row instance lock. Users can run `/forget` to delete their watches and dedupe rows for this chat.
+`watchers` (chat id, address, optional nickname, optional linked P-chain address, `cross_chain_alerts` flag default on), `notified_transactions` (per-chat dedupe; sent rows are pruned after `NOTIFICATION_RETENTION_DAYS`), `bot_state` (cursor, cross-chain balance snapshots, report counters, prune timestamps), and a single-row instance lock. Users can run `/forget` to delete their watches and dedupe rows for this chat.
+
+Cross-chain alerts (export/import and funds waiting to import) use `@flarenetwork/flare-tx-sdk` balance polling; they do not share the block cursor used for C-chain transaction alerts.
 
 Logs redact wallet addresses and Telegram chat ids in structured fields (RPC tokens still redacted from env).
 

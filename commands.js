@@ -12,6 +12,8 @@ const {
   DM_ONLY_REPLY,
   showGlobalBotMetrics,
 } = require("./privacy");
+const { normalizeStoredPAddress } = require("./flareNetwork");
+const { getCrossChainRuntime } = require("./crossChainWatcher");
 
 function escapeMarkdown(text) {
   return String(text ?? "").replace(/([_*`\[\]])/g, "\\$1");
@@ -112,9 +114,15 @@ function registerCommands(bot, { store }) {
       return;
     }
     if (nickname) {
-      await bot.sendMessage(chatId, `✅ Now watching ${nickname} (${address})`);
+      await bot.sendMessage(
+        chatId,
+        `✅ Now watching ${nickname} (${address}). Cross-chain alerts are on (use /crosschain off to disable).`
+      );
     } else {
-      await bot.sendMessage(chatId, `✅ Now watching ${address}`);
+      await bot.sendMessage(
+        chatId,
+        `✅ Now watching ${address}. Cross-chain alerts are on (use /crosschain off to disable).`
+      );
     }
   }));
 
@@ -147,11 +155,15 @@ function registerCommands(bot, { store }) {
     let message = "📋 *Your Watched Wallets*\n\n";
     watches.forEach((watch, index) => {
       const number = `${index + 1}️⃣`;
+      const cross =
+        watch.cross_chain_alerts != null && Number(watch.cross_chain_alerts) === 0
+          ? " (cross-chain off)"
+          : "";
       if (watch.nickname) {
-        message += `${number} *${escapeMarkdown(watch.nickname)}*\n`;
+        message += `${number} *${escapeMarkdown(watch.nickname)}*${cross}\n`;
         message += `   ${watch.address}\n\n`;
       } else {
-        message += `${number} ${watch.address}\n\n`;
+        message += `${number} ${watch.address}${cross}\n\n`;
       }
     });
     try {
@@ -169,6 +181,108 @@ function registerCommands(bot, { store }) {
       await bot.sendMessage(chatId, `📋 Your watched wallets\n\n${plain}`);
     }
   }
+
+  bot.onText(/\/crosschain(?:@\w+)?\s+(\S+)(?:\s+(\S+))?/, guard(bot, async (msg, match) => {
+    const chatId = msg.chat.id;
+    const mode = String(match[1] || "").toLowerCase();
+    const rawAddress = match[2];
+    if (!["on", "off", "status"].includes(mode)) {
+      await bot.sendMessage(
+        chatId,
+        "Usage: /crosschain on|off [address] — toggle C↔P export/import alerts for a watched wallet (default: all wallets in this chat)."
+      );
+      return;
+    }
+  async function applyCrossChain(chatId, address, enabled) {
+    const updated = await store.setCrossChainAlerts(chatId, address, enabled);
+    if (!updated) {
+      await bot.sendMessage(chatId, `❌ ${address} is not on your watch list.`);
+      return;
+    }
+    await bot.sendMessage(
+      chatId,
+      enabled
+        ? `✅ Cross-chain alerts enabled for ${address}.`
+        : `✅ Cross-chain alerts disabled for ${address} (C-chain tx alerts unchanged).`
+    );
+  }
+    if (mode === "status") {
+      const watches = await store.listWatches(chatId);
+      if (!watches.length) {
+        await bot.sendMessage(chatId, "No watches in this chat.");
+        return;
+      }
+      const lines = watches.map((watch) => {
+        const on = watch.cross_chain_alerts == null || Number(watch.cross_chain_alerts) !== 0;
+        const link = watch.p_address ? "linked" : "not linked yet";
+        return `${watch.address}: cross-chain ${on ? "on" : "off"}, P-chain ${link}`;
+      });
+      const cc = getCrossChainRuntime();
+      lines.push(
+        `Poller: ${cc.startedAt ? "running" : "not started"}, last poll: ${
+          cc.lastPollAt ? new Date(cc.lastPollAt).toISOString() : "never"
+        }`
+      );
+      await bot.sendMessage(chatId, lines.join("\n"));
+      return;
+    }
+    const enabled = mode === "on";
+    if (rawAddress) {
+      if (!ethers.isAddress(rawAddress)) {
+        await bot.sendMessage(chatId, "❌ Invalid address.");
+        return;
+      }
+      await applyCrossChain(chatId, rawAddress.toLowerCase(), enabled);
+      return;
+    }
+    const watches = await store.listWatches(chatId);
+    if (!watches.length) {
+      await bot.sendMessage(chatId, "No watches in this chat.");
+      return;
+    }
+    let count = 0;
+    for (const watch of watches) {
+      const updated = await store.setCrossChainAlerts(chatId, watch.address, enabled);
+      if (updated) {
+        count += 1;
+      }
+    }
+    await bot.sendMessage(
+      chatId,
+      `✅ Cross-chain alerts ${enabled ? "enabled" : "disabled"} for ${count} wallet(s).`
+    );
+  }));
+
+  bot.onText(/\/setpaddress (.+)/, guard(bot, async (msg, match) => {
+    const chatId = msg.chat.id;
+    const parts = match[1].trim().split(/\s+/);
+    if (parts.length < 2) {
+      await bot.sendMessage(chatId, "Usage: /setpaddress <0xAddress> <P-chainAddress>");
+      return;
+    }
+    const rawAddress = parts[0];
+    const rawP = parts.slice(1).join(" ");
+    if (!ethers.isAddress(rawAddress)) {
+      await bot.sendMessage(chatId, "❌ Invalid C-chain address.");
+      return;
+    }
+    const address = rawAddress.toLowerCase();
+    const list = await store.listWatches(chatId);
+    if (!list.some((watch) => watch.address.toLowerCase() === address)) {
+      await bot.sendMessage(chatId, "❌ Watch that C-chain address first with /watch.");
+      return;
+    }
+    let pAddress;
+    try {
+      pAddress = normalizeStoredPAddress(rawP);
+    } catch (err) {
+      await bot.sendMessage(chatId, `❌ ${err.message}`);
+      return;
+    }
+    await store.setWatchPAddress(chatId, address, pAddress);
+    await store.clearCrossChainStateForWatch(chatId, address);
+    await bot.sendMessage(chatId, `✅ Linked ${address} to P-chain address ${pAddress}.`);
+  }));
 
   bot.onText(/\/list(?:@\w+)?\b/, guard(bot, async (msg) => {
     const chatId = msg.chat.id;
