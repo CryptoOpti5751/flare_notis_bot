@@ -25,6 +25,8 @@ const tests = [
   "privacy.test.js",
   "logRedact.test.js",
   "forget.test.js",
+  "crossChainDiff.test.js",
+  "crossChainDb.test.js",
 ];
 
 for (const file of tests) {

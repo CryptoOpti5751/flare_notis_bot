@@ -19,6 +19,7 @@
   },
   "homepage": "https://github.com/CryptoOpti5751/flare_notis_bot#readme",
   "dependencies": {
+    "@flarenetwork/flare-tx-sdk": "^2.2.0",
     "axios": "^1.22.0",
     "dotenv": "^18.0.9",
     "ethers": "^6.17.0",
