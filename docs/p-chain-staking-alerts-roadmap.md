@@ -16,6 +16,12 @@ Reply in chat with decisions using IDs, e.g. `F1 yes, P5 yes, R3 defer`.
 
 Implementation order: F1 + F2 → P5 (stuck funds) → P1–P4 (export/import notifications).
 
+## Phase 2 shipped (R1, S3, S4, S6)
+
+**In codebase:** **R1** (validator staking rewards claimable via `ValidatorRewardManager`), **S3** (new active P-chain delegation), **S4** (stake unlock / `stakedOnP` drop), **S6** (nudge if unlocked FLR stays on P). **P3** was already covered in v1 cross-chain balance diffs.
+
+Still **defer:** P6, S1, S2, S5, R2–R5, V1.
+
 ---
 
 ## Foundation
