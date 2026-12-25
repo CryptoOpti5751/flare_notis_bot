@@ -376,6 +376,16 @@
       "name": "HP/Mana Player NFT rewards",
       "protocol": "HP/Mana",
       "roles": ["hp_mana_reward_claim"]
+    },
+    "0xc8f55c5aa2c752ee285bd872855c749f4ee6239b": {
+      "name": "Flare RewardManager",
+      "protocol": "Flare",
+      "roles": ["fsp_reward_claim"]
+    },
+    "0xc0cf3aaf93bd978c5bc662564aa73e331f2ec0b5": {
+      "name": "Flare ValidatorRewardManager",
+      "protocol": "Flare",
+      "roles": ["validator_staking_reward_claim"]
     }
   }
 }
