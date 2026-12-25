@@ -13,7 +13,7 @@ const DD_PROTOCOL = "Digital Dynamix";
 /** Observed on DD NFT reward hub claims (Flare mainnet). */
 const DD_NFT_REWARD_SELECTOR = "0xddd5e1b2";
 
-/** DD rewards hub: claimer, tokenId, collection (all indexed). */
+/** DD rewards hub: claimer, rewardPeriodId, collection (all indexed). */
 const DD_REWARD_CLAIMED_TOPIC =
   "0xe01dfa3d99f603e1f97155c860de5fae85117a2ee58e9e17f89054123378c66d";
 
@@ -23,7 +23,7 @@ const KNOWN_REWARD_TOKEN_SYMBOL = new Map([
 ]);
 
 const claimIface = new ethers.Interface([
-  "function claim(uint256 tokenId, address collection)",
+  "function claim(uint256 rewardPeriodId, address collection)",
 ]);
 
 function normalizeAddress(addr) {
@@ -131,21 +131,29 @@ function formatPayoutParts(amounts, transfers) {
   return parts.length ? parts.join(", ") : null;
 }
 
-function formatNftClaimLine(claim) {
+function formatRewardPeriodLabel(rewardPeriodId) {
+  if (rewardPeriodId == null || rewardPeriodId <= 0n) {
+    return null;
+  }
+  return `reward period ${rewardPeriodId.toString()}`;
+}
+
+function formatClaimLine(claim) {
   const name =
     displayCollectionName(claim.meta) ||
     claim.collectionAddress ||
     "NFT";
-  const id =
-    claim.tokenId != null && claim.tokenId > 0n
-      ? ` #${claim.tokenId.toString()}`
-      : "";
+  const period = formatRewardPeriodLabel(claim.rewardPeriodId);
+  const headline = period ? `${name} (${period})` : name;
   const payout = claim.payoutText;
   if (payout) {
-    return `${name}${id} — Received ${payout}`;
+    return `${headline} — Received ${payout}`;
   }
-  return `${name}${id}`;
+  return headline;
 }
+
+/** @deprecated Use formatClaimLine */
+const formatNftClaimLine = formatClaimLine;
 
 /**
  * @returns {object[]}
@@ -168,14 +176,14 @@ function parseRewardClaimsFromReceipt(receipt, watchAddress) {
     const collectionAddress = topicToAddress(log.topics[3]);
     if (!collectionAddress) continue;
 
-    let tokenId = 0n;
+    let rewardPeriodId = 0n;
     try {
-      tokenId = BigInt(log.topics[2] ?? 0);
+      rewardPeriodId = BigInt(log.topics[2] ?? 0);
     } catch {
-      tokenId = 0n;
+      rewardPeriodId = 0n;
     }
 
-    const key = `${collectionAddress}:${tokenId}`;
+    const key = `${collectionAddress}:${rewardPeriodId}`;
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -192,7 +200,7 @@ function parseRewardClaimsFromReceipt(receipt, watchAddress) {
     const meta = lookupDdContract(collectionAddress);
     claims.push({
       collectionAddress,
-      tokenId,
+      rewardPeriodId,
       meta,
       payoutText,
       logIndex: hubIdx,
@@ -218,7 +226,7 @@ function parseRewardClaimFromCalldata(tx, watchAddress) {
     if (!collectionAddress) return null;
     return {
       collectionAddress,
-      tokenId: BigInt(parsed.args.tokenId ?? 0),
+      rewardPeriodId: BigInt(parsed.args.rewardPeriodId ?? 0),
       meta: lookupDdContract(collectionAddress),
       payoutText: null,
       logIndex: null,
@@ -276,17 +284,17 @@ function formatTransferDetail(transfers, watch) {
 function buildRewardDetail({ claims, tokenTransfers, watch, receipt }) {
   const withPayout = claims.filter((c) => c.payoutText);
   if (withPayout.length) {
-    return withPayout.map(formatNftClaimLine).join("\n");
+    return withPayout.map(formatClaimLine).join("\n");
   }
 
   if (claims.length) {
-    return claims.map(formatNftClaimLine).join("\n");
+    return claims.map(formatClaimLine).join("\n");
   }
 
   if (receipt) {
     const reparsed = parseRewardClaimsFromReceipt(receipt, watch);
     if (reparsed.some((c) => c.payoutText)) {
-      return reparsed.map(formatNftClaimLine).join("\n");
+      return reparsed.map(formatClaimLine).join("\n");
     }
   }
 
@@ -340,6 +348,8 @@ module.exports = {
   parseRewardClaimsFromReceipt,
   parseRewardClaimFromCalldata,
   displayCollectionName,
+  formatRewardPeriodLabel,
+  formatClaimLine,
   formatNftClaimLine,
   describeDigitalDynamixNftReward,
 };
