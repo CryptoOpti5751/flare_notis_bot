@@ -370,6 +370,12 @@
       "name": "Digital Dynamix fuse hub",
       "protocol": "Digital Dynamix",
       "roles": ["nft_fuse"]
+    },
+
+    "0xcb35b91a9f9b43d692537ccc528ebffc885603e8": {
+      "name": "HP/Mana Player NFT rewards",
+      "protocol": "HP/Mana",
+      "roles": ["hp_mana_reward_claim"]
     }
   }
 }
