@@ -29,7 +29,7 @@ for (const name of REQUIRED_PROTOCOLS) {
 }
 
 const ddCount = byProtocol.get("Digital Dynamix");
-assert.ok(ddCount >= 16, `expected Digital Dynamix NFT registry entries, got ${ddCount}`);
+assert.ok(ddCount >= 19, `expected Digital Dynamix NFT registry entries, got ${ddCount}`);
 
 assert.ok(
   lookupFlareContract("0xe3A1b355ca63abCBC9589334B5e609583C7BAa06"),
