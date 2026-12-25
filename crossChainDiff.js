@@ -5,6 +5,7 @@ function snapshotFromBalance(balance) {
   return {
     availableOnC: String(balance.availableOnC),
     availableOnP: String(balance.availableOnP),
+    stakedOnP: String(balance.stakedOnP ?? 0),
     notImportedToC: String(balance.notImportedToC),
     notImportedToP: String(balance.notImportedToP),
   };
@@ -19,8 +20,8 @@ function parseSnapshot(raw) {
     if (
       parsed &&
       parsed.availableOnC != null &&
-      parsed.notImportedToC != null &&
-      parsed.notImportedToP != null
+      parsed.notImportedToP != null &&
+      parsed.notImportedToC != null
     ) {
       return parsed;
     }
