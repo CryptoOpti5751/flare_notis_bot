@@ -37,8 +37,8 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | yes | Bot token from BotFather. |
-| `FLARE_RPC_URL` | yes | Flare C-chain JSON-RPC URL. |
-| `FLARE_RPC_FALLBACK_URL` | no | Used after the primary RPC times out or errors. |
+| `FLARE_RPC_URL` | yes | Flare **C-chain** EVM JSON-RPC HTTPS URL (`eth_*`). Use your provider’s **Standard EVM / C-chain** endpoint, not P-chain (`/ext/P`). Example (Ankr): `https://rpc.ankr.com/flare/<your-project-token>`. |
+| `FLARE_RPC_FALLBACK_URL` | no | Second C-chain URL (different host), used after the primary times out or errors. Public emergency fallback: `https://flare-api.flare.network/ext/C/rpc`. |
 | `FLARE_CHAIN_ID` | no | Default `14` (Flare mainnet). |
 | `DB_PATH` | on Railway | SQLite file. Example: `/data/watchers.db`. |
 | `WATCHERS_DB_PATH` | no | Older name for the same setting. `DB_PATH` wins. |
@@ -62,6 +62,7 @@ Secrets stay in the environment. Do not commit `.env`. The process redacts `TELE
 | `WEEKLY_REPORT_INTERVAL_HOURS` | no | If set, overrides the day interval. |
 | `RPC_TIMEOUT_MS` | no | Default `15000`. |
 | `RPC_MAX_RETRIES` | no | Default `4`, with exponential backoff. |
+| `RPC_BACKOFF_MS` | no | Initial retry backoff for RPC calls. Default `400`. |
 | `HTTP_TIMEOUT_MS` | no | Axios timeout for prices, Blockscout, heartbeats, and the FTSO provider list. Default `10000`. |
 | `BLOCKSCOUT_API_MODE` | no | `auto` (default), `v1`, or `v2`. See below. |
 | `BLOCKSCOUT_DISABLED` | no | `1` skips internal-transaction lookups. |
@@ -90,7 +91,7 @@ If `/status` shows **Lag** above a few blocks, the watcher is behind (slow RPC, 
 To tighten alerts on Railway without code changes:
 
 1. Set `POLL_INTERVAL_MS` to `8000`–`12000` (8–12s between polls when caught up).
-2. Keep a fast primary RPC (`FLARE_RPC_URL`) and a reliable `FLARE_RPC_FALLBACK_URL`.
+2. Keep a fast primary RPC (`FLARE_RPC_URL`, e.g. Ankr C-chain) and a reliable `FLARE_RPC_FALLBACK_URL` on a **different** host.
 3. Run `/status` after a tx: **Lag** should be `0` or `1`. If it is hundreds, fix RPC or raise `MAX_BLOCKS_PER_POLL` (for example `200`) while lag is high.
 4. Optional: `BLOCKSCOUT_DISABLED=1` skips internal-transfer lookups (slightly faster polls; you may miss rare contract-internal FLR paths).
 
@@ -123,6 +124,7 @@ Copy an existing `watchers.db` onto the volume before changing `DB_PATH`, or the
 ## Deploy checklist
 
 - Set the env vars above. `ADMIN_CHAT_ID` is what makes RPC-down, lag, and weekly reports show up.
+- On boot the process calls `eth_chainId` on `FLARE_RPC_URL` and exits if it is not **Flare C-chain** (`FLARE_CHAIN_ID`, default `14`) or if the URL looks like a P-chain endpoint.
 - Restart the single replica after deploy.
 - The first run seeds the cursor at the current head. Missed history from before deploy is not backfilled automatically; only new blocks from that point receive alerts.
 - Existing dedupe rows are treated as already sent, so old transactions are not announced again.
