@@ -141,9 +141,14 @@ function crossChainStatePrefix(chatId, address) {
 }
 
 async function clearCrossChainStateForChat(db, chatId, address = null) {
+  const id = String(chatId).trim();
   const prefix = crossChainStatePrefix(chatId, address || "");
-  const pattern = address ? `${prefix}%` : `cross:${String(chatId).trim()}:%`;
+  const pattern = address ? `${prefix}%` : `cross:${id}:%`;
   await run(db, "DELETE FROM bot_state WHERE key LIKE ?", [pattern]);
+  const stakePattern = address
+    ? `stake:r1:${id}:${String(address).toLowerCase()}%`
+    : `stake:r1:${id}:%`;
+  await run(db, "DELETE FROM bot_state WHERE key LIKE ?", [stakePattern]);
 }
 
 /**

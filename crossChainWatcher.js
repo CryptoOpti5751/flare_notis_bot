@@ -10,6 +10,19 @@ const {
   notificationId,
 } = require("./crossChainDiff");
 const { formatCrossChainAlert } = require("./crossChainMessages");
+const {
+  mergeStakeIntoBalanceSnap,
+  parseStakeSnapshot,
+  diffStakeEvents,
+  stakeNotificationId,
+} = require("./stakeDiff");
+const { formatStakeAlert, formatValidatorRewardAlert } = require("./stakeMessages");
+const {
+  rewardsDisabled,
+  rewardSnapshotKey,
+  diffValidatorRewardAlert,
+  rewardNotificationId,
+} = require("./stakingRewards");
 
 const runtime = {
   startedAt: null,
@@ -70,7 +83,51 @@ async function ensurePAddress(store, watch) {
   return derived;
 }
 
+async function deliverStakeStyleAlert({ store, bot, watch, txHash, text }) {
+  try {
+    await deliverAlert({
+      store,
+      chatId: watch.chatId,
+      txHash,
+      text,
+      dryRun: isDryRun(),
+      send: (id, body) => bot.sendMessage(id, body),
+    });
+  } catch (err) {
+    log.error("stake/cross-chain alert failed", {
+      chatId: String(watch.chatId),
+      txHash,
+      error: err.message,
+    });
+  }
+}
+
+async function pollValidatorRewardsForWatch({ bot, store, watch, network }) {
+  if (rewardsDisabled()) {
+    return;
+  }
+  try {
+    const claimable = await network.getClaimableStakingReward(watch.address);
+    const stateKey = rewardSnapshotKey(watch.chatId, watch.address);
+    const prev = await store.getState(stateKey);
+    const { shouldAlert, claimableWei, bucket } = diffValidatorRewardAlert(prev, claimable);
+    if (shouldAlert) {
+      const txHash = rewardNotificationId(watch.chatId, watch.address, bucket);
+      const text = formatValidatorRewardAlert({ watch, claimableWei });
+      await deliverStakeStyleAlert({ store, bot, watch, txHash, text });
+    }
+    await store.setState(stateKey, String(claimable));
+  } catch (err) {
+    log.warn("validator staking reward poll failed", {
+      chatId: String(watch.chatId),
+      error: err.message,
+    });
+  }
+}
+
 async function pollWatch({ bot, store, watch, network }) {
+  await pollValidatorRewardsForWatch({ bot, store, watch, network });
+
   const pAddress = await ensurePAddress(store, watch);
   if (!pAddress) {
     return { skipped: "no_p_address" };
@@ -87,14 +144,32 @@ async function pollWatch({ bot, store, watch, network }) {
     return { skipped: "balance_error" };
   }
 
-  const next = snapshotFromBalance(balance);
+  let stakes = [];
+  try {
+    stakes = await network.getStakesOnP(pAddress);
+  } catch (err) {
+    log.warn("p-chain stakes fetch failed", {
+      chatId: String(watch.chatId),
+      error: err.message,
+    });
+  }
+
   const snapKey = crossChainSnapshotKey(watch.chatId, watch.address);
-  const prev = parseSnapshot(await store.getState(snapKey));
-  const events = diffCrossChainEvents(prev, next, {
+  const rawPrev = await store.getState(snapKey);
+  const prev =
+    parseStakeSnapshot(rawPrev) || parseSnapshot(rawPrev);
+
+  const balanceSnap = snapshotFromBalance(balance);
+  let next = mergeStakeIntoBalanceSnap(balanceSnap, stakes, {
+    unlockedAt: prev?.unlockedAt ?? null,
+    s6NotifiedAt: prev?.s6NotifiedAt ?? null,
+  });
+
+  const crossEvents = diffCrossChainEvents(prev, next, {
     alertExistingStuck: alertExistingStuck(),
   });
 
-  for (const event of events) {
+  for (const event of crossEvents) {
     const txHash = notificationId({
       type: event.type,
       chatId: watch.chatId,
@@ -104,26 +179,33 @@ async function pollWatch({ bot, store, watch, network }) {
       stuckWei: event.stuckWei,
     });
     const text = formatCrossChainAlert({ event, watch, pAddress });
-    try {
-      await deliverAlert({
-        store,
-        chatId: watch.chatId,
-        txHash,
-        text,
-        dryRun: isDryRun(),
-        send: (id, body) => bot.sendMessage(id, body),
-      });
-    } catch (err) {
-      log.error("cross-chain alert failed", {
-        chatId: String(watch.chatId),
-        type: event.type,
-        error: err.message,
-      });
+    await deliverStakeStyleAlert({ store, bot, watch, txHash, text });
+  }
+
+  const nowMs = Date.now();
+  const { events: stakeEvents, unlockedAt } = diffStakeEvents(prev, next, { nowMs });
+  if (unlockedAt != null) {
+    next = { ...next, unlockedAt };
+  }
+
+  for (const event of stakeEvents) {
+    const txHash = stakeNotificationId({
+      type: event.type,
+      chatId: watch.chatId,
+      address: watch.address,
+      txId: event.txId,
+      amountWei: event.amountWei,
+      unlockedAt: event.unlockedAt,
+    });
+    const text = formatStakeAlert({ event, watch, pAddress });
+    await deliverStakeStyleAlert({ store, bot, watch, txHash, text });
+    if (event.type === "S6") {
+      next = { ...next, s6NotifiedAt: nowMs };
     }
   }
 
   await store.setState(snapKey, JSON.stringify(next));
-  return { events: events.length };
+  return { events: crossEvents.length + stakeEvents.length };
 }
 
 async function pollOnce({ bot, store }) {
@@ -155,7 +237,6 @@ function startCrossChainWatcher({ bot, store }) {
 
   runtime.startedAt = Date.now();
   const interval = pollIntervalMs();
-  let timer = null;
   let stopped = false;
 
   async function loop() {
@@ -180,9 +261,6 @@ function startCrossChainWatcher({ bot, store }) {
 
   return () => {
     stopped = true;
-    if (timer) {
-      clearTimeout(timer);
-    }
   };
 }
 
@@ -196,4 +274,5 @@ module.exports = {
   pollOnce,
   crossChainDisabled,
   crossChainSnapshotKey,
+  pollValidatorRewardsForWatch,
 };

@@ -27,6 +27,8 @@ const tests = [
   "forget.test.js",
   "crossChainDiff.test.js",
   "crossChainDb.test.js",
+  "stakeDiff.test.js",
+  "stakingRewards.test.js",
 ];
 
 for (const file of tests) {
