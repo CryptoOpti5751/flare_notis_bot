@@ -609,6 +609,7 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
 
   const ddNftReward = describeDigitalDynamixNftReward({
     tx,
+    receipt,
     watchAddress: watch,
     tokenTransfers,
   });
