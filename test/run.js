@@ -11,6 +11,7 @@ const tests = [
   "ddMintFuse.test.js",
   "hpManaRewards.test.js",
   "flareSystemRewards.test.js",
+  "flareForwardBondRewards.test.js",
   "ftsoProviders.test.js",
   "dbPath.test.js",
   "cursor.test.js",
