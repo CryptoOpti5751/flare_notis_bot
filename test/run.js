@@ -8,6 +8,7 @@ const tests = [
   "debugTx.test.js",
   "flareRouters.test.js",
   "flareLogResolve.test.js",
+  "ddMintFuse.test.js",
   "ftsoProviders.test.js",
   "dbPath.test.js",
   "cursor.test.js",

@@ -1,5 +1,6 @@
 const { ethers } = require("ethers");
 const flareRouters = require("./flareRouters.json");
+const { describeDigitalDynamixNft } = require("./digitalDynamixNft");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const RNAT_ADDRESS = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
@@ -87,6 +88,8 @@ const METHOD_SELECTORS = {
   "0x1249c58b": "Mint NFT",
   "0xa0712d68": "Mint NFT (payable)",
   "0x40c10f19": "Mint ERC20 (not NFT — generic)",
+  "0x3b4aeab4": "Digital Dynamix base NFT mint",
+  "0xe27a92c7": "Digital Dynamix NFT fuse",
 };
 
 const SWAP_SELECTORS = new Set(
@@ -174,7 +177,9 @@ const ROLE_RANK = {
   leverage: 12,
   lend: 13,
   vault: 14,
+  nft_fuse: 14,
   nft_mint: 15,
+  nft_traits: 16,
   ftso_reward_claim: 17,
   airdrop_claim: 18,
   rflr_reward_claim: 16,
@@ -247,7 +252,7 @@ function findNftMintCollectionMeta(receipt, watchAddress) {
   for (const log of receipt?.logs || []) {
     try {
       const nft = erc721Iface.parseLog(log);
-      if (nft?.name !== "Transfer") continue;
+      if (nft?.name !== "Transfer" || log.topics?.length !== 4) continue;
       const from = normalizeAddress(nft.args.from);
       const to = normalizeAddress(nft.args.to);
       if (from !== ZERO_ADDRESS || to !== watch) continue;
@@ -310,7 +315,9 @@ function finalizeDescription(base, flareTarget) {
     leverage: "Leverage position",
     yield: "Yield trade or LP",
     perps: "Perpetuals trade or LP",
-    nft_mint: "NFT mint or fuse",
+    nft_mint: "NFT mint",
+    nft_fuse: "NFT fuse",
+    nft_traits: "NFT trait transfer",
   };
 
   for (const role of flareTarget.roles) {
@@ -377,7 +384,7 @@ function parseLogs(receipt, watchAddress) {
   for (const log of receipt.logs) {
     try {
       const nft = erc721Iface.parseLog(log);
-      if (nft?.name === "Transfer") {
+      if (nft?.name === "Transfer" && log.topics?.length === 4) {
         flags.nftTransferCount += 1;
         const from = normalizeAddress(nft.args.from);
         const to = normalizeAddress(nft.args.to);
@@ -571,6 +578,19 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
     tokenTransfers,
     watchAddress: watch,
   });
+
+  const ddNft = describeDigitalDynamixNft({
+    tx,
+    receipt,
+    watchAddress: watch,
+    selectors,
+    flags,
+    nftCollection,
+    flareTarget,
+  });
+  if (ddNft) {
+    return finalizeDescription(ddNft, flareTarget);
+  }
 
   if (flags.nftMintToWatch) {
     const detail =
