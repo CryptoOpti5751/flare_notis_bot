@@ -2,6 +2,7 @@ const { ethers } = require("ethers");
 const flareRouters = require("./flareRouters.json");
 const { describeDigitalDynamixNft } = require("./digitalDynamixNft");
 const { describeHpManaWflrReward } = require("./hpManaRewards");
+const { describeFlareForwardBondReward } = require("./flareForwardBondRewards");
 const { describeFlareSystemRewardClaim } = require("./flareSystemRewards");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
@@ -190,6 +191,7 @@ const ROLE_RANK = {
   airdrop_claim: 18,
   rflr_reward_claim: 16,
   hp_mana_reward_claim: 16,
+  flareforward_bond_reward_claim: 16,
   fsp_reward_claim: 15,
   validator_staking_reward_claim: 15,
   swap: 20,
@@ -610,6 +612,16 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   });
   if (hpManaReward) {
     return { ...hpManaReward, protocol: "HP/Mana" };
+  }
+
+  const flareForwardBond = describeFlareForwardBondReward({
+    tx,
+    selectors,
+    watchAddress: watch,
+    tokenTransfers,
+  });
+  if (flareForwardBond) {
+    return flareForwardBond;
   }
 
   const flareSystemReward = describeFlareSystemRewardClaim({
