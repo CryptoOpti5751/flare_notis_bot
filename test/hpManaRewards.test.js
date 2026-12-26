@@ -4,10 +4,9 @@ const {
   HP_MANA_REWARD_SELECTOR,
   SUMMARY,
 } = require("../hpManaRewards");
-const { describeTransaction } = require("../txDescribe");
 
 const CONTRACT = "0xcb35b91a9f9b43d692537ccc528ebffc885603e8";
-const WATCH = "0x88759f9b9586b2863b9eb7d9f693fa363f832fd5";
+const WATCH = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 console.log("hpManaRewards tests");
 
@@ -31,32 +30,4 @@ console.log("hpManaRewards tests");
   assert.ok(result.detail.includes("11.4662976"));
 }
 
-if (process.env.FLARE_RPC_URL) {
-  const { getProvider } = require("../chain");
-  const { collectTokenTransfers } = require("../txParse");
-  (async () => {
-    const hash =
-      "0x15f6d6d318357b55fe3601859b125199ae814255302f097ac02a86c4cb111cab";
-    const p = getProvider();
-    const tx = await p.getTransaction(hash);
-    const receipt = await p.getTransactionReceipt(hash);
-    const tokenTransfers = await collectTokenTransfers(p, tx, receipt, WATCH);
-    const result = describeTransaction({
-      tx,
-      receipt,
-      watchAddress: WATCH,
-      tokenTransfers,
-    });
-    assert.strictEqual(result.category, "hp_mana_reward_claim");
-    assert.strictEqual(result.summary, SUMMARY);
-    console.log("on-chain hp/mana reward fixture ok");
-    console.log("All hpManaRewards tests passed.");
-  })().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
-} else {
-  console.log(
-    "All hpManaRewards tests passed (unit only; set FLARE_RPC_URL for on-chain)."
-  );
-}
+console.log("All hpManaRewards tests passed.");

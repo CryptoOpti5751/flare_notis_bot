@@ -8,7 +8,7 @@ const {
   SUMMARY,
 } = require("../digitalDynamixRewards");
 
-const WATCH = "0x88759f9b9586b2863b9eb7d9f693fa363f832fd5";
+const WATCH = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const BULLNAMIX = "0x323fd098921acc708415e86f39473d59aac8bfd8";
 const AZZERPARDI = "0xfda9dccded9970e4a0518cc4acce76d5346bcbbd";
 const DYNMX = "0x79bc03d5cfa057fa805f3eed30b8b3b2ae8a3f81";
@@ -94,7 +94,7 @@ function hubClaimLog({ logIndex, collectionAddress, tokenIdHex, data }) {
   assert.match(claims[0].payoutText, /WFLR/);
 
   const tx = {
-    hash: "0x99495f35245ba4801445bedb1400d523dbd3e5834326f8e7fc82a919b62690b8",
+    hash: "0xabc0000000000000000000000000000000000000000000000000000000000001",
     from: WATCH,
     to: DD_NFT_REWARDS_CONTRACT,
     data: `0xddd5e1b20000000000000000000000000000000000000000000000000000000000031774000000000000000000000000${BULLNAMIX.slice(2)}`,

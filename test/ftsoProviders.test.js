@@ -50,12 +50,12 @@ async function run() {
         providers: [
           {
             name: "Digital Dynamix",
-            address: "0x57711D552E2309c7a83716351e7a59a438f17e3a",
+            address: "0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1",
             listed: true,
           },
           {
             name: "FTSO Paris",
-            address: "0x085841B253590281cc5c5222b09D4e59a605E774",
+            address: "0xB2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2",
             listed: true,
           },
         ],
@@ -64,9 +64,9 @@ async function run() {
 
     const names = await resolveProviderNames(
       [
-        "0x57711D552E2309c7a83716351e7a59a438f17e3a",
-        "0x57711d552e2309c7a83716351e7a59a438f17e3a",
-        "0x085841B253590281cc5c5222b09D4e59a605E774",
+        "0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1",
+        "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "0xB2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2B2",
       ],
       fakeFetcher
     );
@@ -75,7 +75,7 @@ async function run() {
 
   {
     clearFtsoProviderCache();
-    const unknown = "0x1111111111111111111111111111111111111111";
+    const unknown = "0x3333333333333333333333333333333333333333";
     const names = await resolveProviderNames([unknown], async () => ({
       data: { providers: [] },
     }));
@@ -95,14 +95,14 @@ async function run() {
 
     const enriched = await enrichFtsoClaimActivity(activity, {
       provider: new StubProvider(
-        "0x57711D552E2309c7a83716351e7a59a438f17e3a"
+        "0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1"
       ),
       fetcher: async () => ({
         data: {
           providers: [
             {
               name: "Digital Dynamix",
-              address: "0x57711D552E2309c7a83716351e7a59a438f17e3a",
+              address: "0xA1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1",
             },
           ],
         },
