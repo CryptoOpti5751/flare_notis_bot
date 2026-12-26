@@ -12,6 +12,11 @@ const { alertsForBlock } = require("../scan");
 const { describeTransaction, collectCallSelectors } = require("../txDescribe");
 
 const WATCH = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const OTHER = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+function claimCalldata(selector, address) {
+  return `${selector}000000000000000000000000${address.slice(2)}`;
+}
 
 const fspRewardIface = new ethers.Interface([
   "event RewardClaimed(address indexed beneficiary, address indexed rewardOwner, address indexed recipient, uint24 rewardEpochId, uint8 claimType, uint120 amount)",
@@ -34,7 +39,7 @@ function sampleFspReceipt() {
       22536081803824392385n,
     ]),
     fspRewardIface.encodeEventLog("RewardClaimed", [
-      "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      OTHER,
       WATCH,
       WATCH,
       460,
@@ -79,7 +84,7 @@ function sampleValidatorReceipt() {
   const tx = {
     from: WATCH,
     to: REWARD_MANAGER,
-    data: "0x8e33aba5000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    data: claimCalldata("0x8e33aba5", WATCH),
     value: 0n,
   };
   const receipt = sampleFspReceipt();
@@ -104,7 +109,7 @@ function sampleValidatorReceipt() {
   const tx = {
     from: WATCH,
     to: VALIDATOR_REWARD_MANAGER,
-    data: "0xb2c12192000000000000000000000000aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    data: claimCalldata("0xb2c12192", WATCH),
     value: 0n,
   };
   const receipt = sampleValidatorReceipt();

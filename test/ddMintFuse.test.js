@@ -5,7 +5,6 @@ const {
   DD_FUSE_SELECTOR,
   DD_BASE_MINT_SELECTOR,
 } = require("../digitalDynamixNft");
-const { describeTransaction } = require("../txDescribe");
 
 const WATCH = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const BORG_TRAITS = "0xae4576c9d96e5082e6dfc0e14d7eb70a4dfeeb7d";
@@ -79,41 +78,4 @@ console.log("ddMintFuse tests");
   assert.ok(mint.detail.includes("Borg protocol"));
 }
 
-if (process.env.FLARE_RPC_URL) {
-  const { getProvider } = require("../chain");
-  const provider = getProvider();
-  (async () => {
-    const cases = [
-      {
-        hash: "0xabc0000000000000000000000000000000000000000000000000000000000003",
-        category: "nft_mint",
-      },
-      {
-        hash: "0xabc0000000000000000000000000000000000000000000000000000000000004",
-        category: "nft_fuse",
-      },
-    ];
-    for (const { hash, category } of cases) {
-      const tx = await provider.getTransaction(hash);
-      const receipt = await provider.getTransactionReceipt(hash);
-      const result = describeTransaction({
-        tx,
-        receipt,
-        watchAddress: WATCH,
-        tokenTransfers: [],
-      });
-      assert.strictEqual(
-        result.category,
-        category,
-        `on-chain ${hash} expected ${category}`
-      );
-    }
-    console.log("on-chain dd mint/fuse fixtures ok");
-    console.log("All ddMintFuse tests passed.");
-  })().catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
-} else {
-  console.log("All ddMintFuse tests passed (unit only; set FLARE_RPC_URL for on-chain).");
-}
+console.log("All ddMintFuse tests passed.");

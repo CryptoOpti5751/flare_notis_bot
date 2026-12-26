@@ -75,7 +75,7 @@ async function run() {
 
   {
     clearFtsoProviderCache();
-    const unknown = "0x1111111111111111111111111111111111111111";
+    const unknown = "0x3333333333333333333333333333333333333333";
     const names = await resolveProviderNames([unknown], async () => ({
       data: { providers: [] },
     }));
