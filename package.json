@@ -1,7 +1,7 @@
 {
-  "name": "workspace",
+  "name": "flare_notis_bot",
   "version": "1.0.0",
-  "description": "",
+  "description": "Telegram bot for Flare wallet transaction alerts",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
