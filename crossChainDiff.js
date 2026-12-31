@@ -61,10 +61,17 @@ function diffCrossChainEvents(prev, next, options = {}) {
     }
     const clearedP = prevStuckP - stuckP;
     const deltaAvailP = bn(next.availableOnP) - bn(prev.availableOnP);
+    const deltaAvailC = bn(next.availableOnC) - bn(prev.availableOnC);
     if (clearedP > 0n && deltaAvailP > 0n) {
       events.push({
         type: "P2",
         amountWei: minBig(clearedP, deltaAvailP),
+      });
+    } else if (deltaAvailP > 0n && deltaAvailC < 0n) {
+      // Export + import can finish between polls without notImportedToP ever rising.
+      events.push({
+        type: "P2",
+        amountWei: minBig(-deltaAvailC, deltaAvailP),
       });
     }
 
@@ -73,11 +80,15 @@ function diffCrossChainEvents(prev, next, options = {}) {
       events.push({ type: "P3", amountWei: deltaStuckC, stuckWei: stuckC });
     }
     const clearedC = prevStuckC - stuckC;
-    const deltaAvailC = bn(next.availableOnC) - bn(prev.availableOnC);
     if (clearedC > 0n && deltaAvailC > 0n) {
       events.push({
         type: "P4",
         amountWei: minBig(clearedC, deltaAvailC),
+      });
+    } else if (deltaAvailC > 0n && deltaAvailP < 0n) {
+      events.push({
+        type: "P4",
+        amountWei: minBig(deltaAvailC, -deltaAvailP),
       });
     }
   } else if (alertExistingStuck) {

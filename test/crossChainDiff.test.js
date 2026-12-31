@@ -37,6 +37,22 @@ async function main() {
   );
   assert.ok(p2.some((event) => event.type === "P2"));
 
+  const fastImport = diffCrossChainEvents(
+    snap({
+      availableOnC: "5000000000000000000",
+      availableOnP: "1000000000000000000",
+      notImportedToP: "0",
+    }),
+    snap({
+      availableOnC: "3000000000000000000",
+      availableOnP: "3000000000000000000",
+      notImportedToP: "0",
+    })
+  );
+  assert.strictEqual(fastImport.length, 1);
+  assert.strictEqual(fastImport[0].type, "P2");
+  assert.strictEqual(fastImport[0].amountWei, 2_000_000_000_000_000_000n);
+
   const id = notificationId({
     type: "P1",
     chatId: "1",
