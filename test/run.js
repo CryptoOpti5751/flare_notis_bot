@@ -20,6 +20,7 @@ const tests = [
   "incoming.test.js",
   "blockscout.test.js",
   "commands.test.js",
+  "telegramMenus.test.js",
   "currency.test.js",
   "chainRetry.test.js",
   "chainValidate.test.js",

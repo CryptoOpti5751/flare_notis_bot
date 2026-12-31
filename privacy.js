@@ -51,27 +51,7 @@ const DM_ONLY_REPLY =
   "This bot only works in a private chat. Open a direct message with me and use commands there (not in a group).";
 
 function buildHelpText(chatId, env = process.env) {
-  const lines = [
-    "👋 Flare wallet alerts",
-    "",
-    PRIVACY_NOTICE,
-    "/watch <address> [nickname] — track a wallet (nicknames are stored and shown in alerts)",
-    "/unwatch <address> — stop tracking",
-    "/list — your watched wallets",
-    "/forget — delete all your watches and alert history for this chat",
-    "/crosschain on|off [address] — C↔P export/import alerts (on by default for new watches)",
-    "/crosschain status — link status and poller health",
-    "(Alerts when enabled) validator staking rewards claimable on C-chain (R1), P-chain delegation active/unlock (S3/S4/S6)",
-    "/setpaddress <0x> <P-address> — manual P-chain link if auto-link fails",
-    "/currency [code|list] — fiat for alert estimates (default USD)",
-  ];
-  lines.push(
-    "/status — cursor, lag, RPC, prices",
-    "/health — one RPC check and one FLR price check",
-    "/debugtx <txHash> [watchAddress] — classify a tx (no alert)",
-    "/help — show this message"
-  );
-  return lines.join("\n");
+  return require("./commandCatalog").buildHelpText(chatId, env);
 }
 
 module.exports = {

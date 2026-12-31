@@ -55,13 +55,16 @@ Runs the test suite (`node test/run.js`). CI runs `npm ci` and `npm test` on pus
 
 ## Commands
 
+Telegram shows these in the **/** menu (registered at startup via `setMyCommands`). `/start` and `/help` also send a **reply keyboard** (persistent keypad) plus **inline buttons** for common actions. `/forget` and the Forget button always ask for confirmation before deleting data. `/watch` and `/unwatch` with no address open guided prompts (paste address, or pick a wallet to remove).
+
 | Command | What it does |
 | --- | --- |
-| `/start` | Welcome text and command list (same as `/help`) |
-| `/watch <address> [nickname]` | Track a wallet (`0x` address required) |
-| `/unwatch <address>` | Stop tracking it |
+| `/start` | Welcome text, command list, keyboards (same as `/help`) |
+| `/watch <address> [nickname]` | Track a wallet (`0x` address required); bare `/watch` prompts for input |
+| `/unwatch <address>` | Stop tracking it; bare `/unwatch` shows pick-a-wallet buttons |
 | `/list` | Wallets for this chat (nicknames escaped for Markdown) |
-| `/forget` | Delete all watches and notification history for this chat |
+| `/forget` | Delete all watches and notification history for this chat (confirmation required) |
+| `/cancel` | Cancel an in-progress Add wallet / setpaddress prompt |
 | `/crosschain on\|off [address]` | Toggle C↔P export/import alerts (on by default for new watches) |
 | `/crosschain status` | Per-watch link status and cross-chain poller health |
 | `/setpaddress <0x> <P-address>` | Manually link a watched C-chain wallet to its P-address |
