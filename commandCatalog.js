@@ -119,9 +119,30 @@ function buildHelpText(_chatId) {
   return lines.join("\n");
 }
 
+/** Shown on /start when this chat has no watched wallets yet. */
+function buildOnboardingText() {
+  const lines = [
+    "👋 Welcome to Flare wallet alerts",
+    "",
+    "Get started:",
+    "1. Tap Add wallet below (or /watch) and paste your 0x address. Add an optional nickname after a space.",
+    "2. Optional: Currency — fiat for price estimates in alerts (USD by default).",
+    "3. Optional: Cross-chain — export/import alerts between C-chain and P-chain; new watches have this on by default.",
+    "4. If cross-chain status says P-chain is not linked, use /setpaddress once to link your P-address manually.",
+    "5. Alerts usually arrive within one poll after the transaction block. If something feels late, tap Status (lag & RPC) or Health (quick OK check).",
+    "6. To remove everything stored for this chat, tap Forget my data — you will be asked to confirm.",
+    "",
+    "Use the keypad or quick-action buttons below. Full command list anytime: /help or tap ❓ Help.",
+    "",
+    PRIVACY_NOTICE,
+  ];
+  return lines.join("\n");
+}
+
 module.exports = {
   COMMAND_SPECS,
   REPLY_LABELS,
   getSetMyCommandsPayload,
   buildHelpText,
+  buildOnboardingText,
 };

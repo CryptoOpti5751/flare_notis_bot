@@ -2,6 +2,7 @@ const assert = require("assert");
 const {
   getSetMyCommandsPayload,
   buildHelpText,
+  buildOnboardingText,
   REPLY_LABELS,
 } = require("../commandCatalog");
 const {
@@ -18,6 +19,10 @@ function testCatalog() {
   const help = buildHelpText(1);
   assert.ok(help.includes("/watch"));
   assert.ok(help.includes("keypad"));
+  const onboarding = buildOnboardingText();
+  assert.ok(onboarding.includes("Get started:"));
+  assert.ok(onboarding.includes("Add wallet"));
+  assert.ok(!onboarding.includes("/debugtx"));
 }
 
 function testCallbacks() {
