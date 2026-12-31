@@ -1,14 +1,14 @@
-# Flare wallet alerts
+# Flare alert notifications
+## Introduction and purpose
 
-Telegram bot for [Flare](https://flare.network/) mainnet: watch any wallet and get a message when it sends or receives FLR or tokens, with an activity label, counterparty, and currency estimate when a price exists.
-
-![Telegram alert: WETH transfer with watch nickname and USD (CG)](docs/images/sample-alert.png)
-
-## Purpose
-
-Give people **clear, timely Telegram notifications** for wallets they care about—without reading explorers themselves. Built for everyday Flare users in particular users of wallets without built-in notifications for Flare transactions e.g. **Bifrost** and some **cold wallets**.
+Telegram bot for [Flare](https://flare.network/) mainnet (C & P chains): watch any wallet address & receive Telegram alerts for transactions involving it.
 
 Alerts include block time in **UTC**, a human-readable **activity** line, token legs, and a fiat estimate in your chosen currency (default **USD**, set with `/currency`) plus source attribution such as **Price data by Flare FTSO** or **Powered by CoinGecko API**. The bot **polls new blocks**; it is not a wallet and does not hold keys. **Not financial advice.**
+
+It's designed to give users **clear, timely Telegram notifications** for addresses they care about without needing to read blockchain explorers themselves. 
+Built for everyday Flare users in particular users of wallets without built-in notifications for Flare transactions e.g. **Bifrost**, some **cold wallets** and anyone who wants to receive consistent notification details no matter what wallet they choose to use.
+
+![Telegram alert: WETH transfer with watch nickname and USD (CG)](docs/images/sample-alert.png)
 
 **Limits:** Flare **mainnet** only (`FLARE_CHAIN_ID` 14). Typical latency is on the order of **15–45 seconds** with default polling ([details](#notification-latency)). Success targets from the original product doc: working alerts, usually under ~2 minutes from confirmation, low hosting cost, high uptime when self-hosted responsibly.
 
@@ -120,10 +120,7 @@ Issues and pull requests are welcome but there is no guarantee that I will imple
 
 For behavior changes, run `npm test` and mention which alert types you exercised. Large registry or classifier additions are easier to review with a focused test in `test/`.
 
-Feedback, comments and concerns are welcome, please contact me on:
--[X](https://x.com/CryptoOpti5751)
--[Email](cryptooptimist2025@gmail.com)
--[Telegram](https://t.me/CryptoOpti5751)
+Feedback, comments and concerns are welcome, please contact me via [X](https://x.com/CryptoOpti5751), [Email](mailto:cryptooptimist2025@gmail.com) or [Telegram](https://t.me/CryptoOpti5751).
 
 If any security issues are detected please do not disclose how to exploit them publically, let me know as soon as possible & I will work to resolve them.
 
