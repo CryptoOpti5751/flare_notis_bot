@@ -1,12 +1,12 @@
 # Flare wallet alerts
 
-Telegram bot for [Flare](https://flare.network/) mainnet (C-chain): watch any `0x` wallet and get a message when it sends or receives FLR or tokens, with an activity label, counterparty, and USD estimate when a price exists.
+Telegram bot for [Flare](https://flare.network/) mainnet: watch any wallet and get a message when it sends or receives FLR or tokens, with an activity label, counterparty, and currency estimate when a price exists.
 
 ![Telegram alert: WETH transfer with watch nickname and USD (CG)](docs/images/sample-alert.png)
 
 ## Purpose
 
-Give people **clear, timely Telegram notifications** for wallets they care about—without reading explorers themselves. Built for everyday Flare users and for **Bifrost** users (no built-in push notifications on that wallet).
+Give people **clear, timely Telegram notifications** for wallets they care about—without reading explorers themselves. Built for everyday Flare users in particular users of wallets without built-in notifications for Flare transactions e.g. **Bifrost** and some **cold wallets**.
 
 Alerts include block time in **UTC**, a human-readable **activity** line, token legs, and a fiat estimate in your chosen currency (default **USD**, set with `/currency`) plus source attribution such as **Price data by Flare FTSO** or **Powered by CoinGecko API**. The bot **polls new blocks**; it is not a wallet and does not hold keys. **Not financial advice.**
 
@@ -114,9 +114,18 @@ Deploy checklist: boot checks C-chain `eth_chainId`; first run seeds cursor at h
 
 New Flare protocols are usually a small classifier plus a `flareRouters.json` entry and tests.
 
-## Contributing
+## Contributing & security
 
-Issues and pull requests are welcome. For behavior changes, run `npm test` and mention which alert types you exercised. Large registry or classifier additions are easier to review with a focused test in `test/`.
+Issues and pull requests are welcome but there is no guarantee that I will implement these requests and besides recognition as a contributor, please be aware that there will be no renumeration for such contributions.
+
+For behavior changes, run `npm test` and mention which alert types you exercised. Large registry or classifier additions are easier to review with a focused test in `test/`.
+
+Feedback, comments and concerns are welcome, please contact me on:
+-[X](https://x.com/CryptoOpti5751)
+-[Email](cryptooptimist2025@gmail.com)
+-[Telegram](https://t.me/CryptoOpti5751)
+
+If any security issues are detected please do not disclose how to exploit them publically, let me know as soon as possible & I will work to resolve them.
 
 ## License
 
