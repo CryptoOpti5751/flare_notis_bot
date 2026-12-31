@@ -2,7 +2,7 @@
 
 Telegram bot for [Flare](https://flare.network/) mainnet (C-chain): watch any `0x` wallet and get a message when it sends or receives FLR or tokens, with an activity label, counterparty, and USD estimate when a price exists.
 
-![Sample Telegram alert](docs/images/sample-alert.png)
+![Telegram alert: WETH transfer with watch nickname and USD (CG)](docs/images/sample-alert.png)
 
 ## Purpose
 
