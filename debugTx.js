@@ -3,6 +3,7 @@ const { collectTokenTransfers } = require("./txParse");
 const { describeTransaction, getSelector, resolveFlareContext } = require("./txDescribe");
 const { enrichFtsoClaimActivity } = require("./ftsoProviders");
 const { augmentTokenTransfersWithFlareRewards } = require("./flareSystemRewards");
+const { formatTxExplorerLines, formatTxFeeLine } = require("./txDisplay");
 const { getDefaultStore } = require("./db");
 
 function isTxHash(value) {
@@ -46,7 +47,13 @@ function formatDebugMessage({
 
   lines.push("🔍 Transaction debug");
   lines.push("");
-  lines.push(`🔗 Hash: ${tx.hash}`);
+  for (const line of formatTxExplorerLines({ hash: tx.hash, activity })) {
+    lines.push(line.replace(/^🔗 Tx:/, "🔗 Hash:"));
+  }
+  const feeLine = formatTxFeeLine({ tx, receipt, watchAddress });
+  if (feeLine) {
+    lines.push(feeLine);
+  }
   lines.push(`👤 Watch context: ${watchAddress}`);
   lines.push(`📦 Block: ${receipt.blockNumber}`);
   lines.push(`✅ Status: ${receipt.status === 1 ? "success" : "failed"}`);

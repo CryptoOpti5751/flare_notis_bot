@@ -191,14 +191,17 @@ async function enrichAlert(alert, deps) {
     prices.set(transfer, info);
   }
 
+  const flrPriceInfo = await priceFn(null, true, currency);
   const timestamp = alert.timestamp ?? blockTimestamp(deps, alert.blockNumber);
   const text = formatAlertMessage({
     activity,
     tokenTransfers: transfersWithRewards,
     watch: alert.watch,
     tx,
+    receipt,
     blockTimestamp: timestamp,
     prices,
+    flrPriceInfo,
     currency,
   });
   return { text, tx };
