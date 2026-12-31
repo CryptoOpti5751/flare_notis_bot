@@ -2,9 +2,12 @@ const axios = require("axios");
 const { ethers } = require("ethers");
 const log = require("./log");
 const { sleep } = require("./util");
+const { DEFAULT_CURRENCY, normalizeCurrency } = require("./currency");
 
 const priceCache = {};
+const fxCache = {};
 const CACHE_DURATION = 60 * 1000;
+const FX_CACHE_DURATION = 5 * 60 * 1000;
 const GECKO_TERMINAL_NETWORK = "flare";
 const GECKO_ACCEPT = "application/json;version=20230302";
 
@@ -54,11 +57,80 @@ function noteSource(source, ok, error) {
   };
 }
 
+/** Short tag kept for tests and /health summaries. */
 function sourceLabel(source) {
   if (source === "ftso") return "FTSO";
   if (source === "dex") return "DEX";
   if (source === "coingecko") return "CG";
   return null;
+}
+
+/** User-facing attribution in alert footers. */
+function priceSourceAttribution(source) {
+  if (source === "ftso") {
+    return "Price data by Flare FTSO";
+  }
+  if (source === "coingecko" || source === "dex") {
+    return "Powered by CoinGecko API";
+  }
+  return null;
+}
+
+function priceCacheKey(resolved, currency) {
+  const base = resolved.isNative ? "flare-native" : resolved.address?.toLowerCase();
+  if (!base) {
+    return null;
+  }
+  const code = normalizeCurrency(currency) || DEFAULT_CURRENCY;
+  return `${base}:${code}`;
+}
+
+async function usdToCurrencyFactor(currency) {
+  const code = normalizeCurrency(currency) || DEFAULT_CURRENCY;
+  if (code === DEFAULT_CURRENCY) {
+    return 1;
+  }
+  const cached = fxCache[code];
+  if (cached && Date.now() - cached.timestamp < FX_CACHE_DURATION) {
+    return cached.factor;
+  }
+  try {
+    const response = await httpGet("https://api.coingecko.com/api/v3/simple/price", {
+      params: {
+        ids: "tether",
+        vs_currencies: `${DEFAULT_CURRENCY},${code}`,
+      },
+    });
+    const usd = response.data?.tether?.[DEFAULT_CURRENCY];
+    const target = response.data?.tether?.[code];
+    if (!Number.isFinite(usd) || !Number.isFinite(target) || usd <= 0) {
+      return null;
+    }
+    const factor = target / usd;
+    if (!Number.isFinite(factor) || factor <= 0) {
+      return null;
+    }
+    fxCache[code] = { factor, timestamp: Date.now() };
+    return factor;
+  } catch (err) {
+    log.warn("fx rate fetch failed", { currency: code, error: err.message });
+    return null;
+  }
+}
+
+async function convertUsdPrice(usdPrice, currency) {
+  if (usdPrice == null || !Number.isFinite(usdPrice)) {
+    return null;
+  }
+  const code = normalizeCurrency(currency) || DEFAULT_CURRENCY;
+  if (code === DEFAULT_CURRENCY) {
+    return usdPrice;
+  }
+  const factor = await usdToCurrencyFactor(code);
+  if (factor == null) {
+    return null;
+  }
+  return usdPrice * factor;
 }
 
 function isRflrContract(contractAddress) {
@@ -167,15 +239,16 @@ async function readFtso(feedId) {
   return reader(feedId);
 }
 
-async function fetchCoinGeckoPrice(contractAddress, isNative) {
+async function fetchCoinGeckoPrice(contractAddress, isNative, currency = DEFAULT_CURRENCY) {
+  const vs = normalizeCurrency(currency) || DEFAULT_CURRENCY;
   if (isNative) {
     const response = await httpGet("https://api.coingecko.com/api/v3/simple/price", {
       params: {
         ids: "flare-networks",
-        vs_currencies: "usd",
+        vs_currencies: vs,
       },
     });
-    return response.data["flare-networks"]?.usd ?? null;
+    return response.data["flare-networks"]?.[vs] ?? null;
   }
 
   const response = await httpGet(
@@ -183,12 +256,12 @@ async function fetchCoinGeckoPrice(contractAddress, isNative) {
     {
       params: {
         contract_addresses: contractAddress,
-        vs_currencies: "usd",
+        vs_currencies: vs,
       },
     }
   );
 
-  return response.data[contractAddress.toLowerCase()]?.usd ?? null;
+  return response.data[contractAddress.toLowerCase()]?.[vs] ?? null;
 }
 
 function chunk(items, size) {
@@ -249,12 +322,15 @@ async function fetchGeckoTerminalPrice(contractAddress) {
   return prices.get(contractAddress.toLowerCase()) ?? null;
 }
 
-function decorate(price, resolved, source) {
+function decorate(price, resolved, source, currency = DEFAULT_CURRENCY) {
+  const code = normalizeCurrency(currency) || DEFAULT_CURRENCY;
   return {
     price: price ?? null,
+    currency: code,
     estimatedFromWflr: Boolean(price && resolved.estimatedFromWflr),
     source: price ? source : null,
     sourceLabel: price ? sourceLabel(source) : null,
+    sourceAttribution: price ? priceSourceAttribution(source) : null,
   };
 }
 
@@ -266,17 +342,29 @@ function remember(key, price, source) {
   };
 }
 
-async function getTokenPriceInfo(contractAddress, isNative = false) {
+async function applyUsdDenominatedPrice(usdPrice, resolved, source, currency) {
+  const converted = await convertUsdPrice(usdPrice, currency);
+  if (converted == null) {
+    return decorate(null, resolved, null, currency);
+  }
+  return decorate(converted, resolved, source, currency);
+}
+
+async function getTokenPriceInfo(
+  contractAddress,
+  isNative = false,
+  currency = DEFAULT_CURRENCY
+) {
   try {
     const resolved = resolvePriceRequest(contractAddress, isNative);
-    const key = resolved.isNative ? "flare-native" : resolved.address?.toLowerCase();
+    const key = priceCacheKey(resolved, currency);
     if (!key) {
-      return decorate(null, resolved, null);
+      return decorate(null, resolved, null, currency);
     }
 
     const cached = priceCache[key];
     if (cached && Date.now() - cached.timestamp < CACHE_DURATION) {
-      return decorate(cached.price, resolved, cached.source);
+      return decorate(cached.price, resolved, cached.source, currency);
     }
 
     const feed = feedForRequest(resolved);
@@ -285,8 +373,16 @@ async function getTokenPriceInfo(contractAddress, isNative = false) {
         const ftso = await readFtso(feed.feedId);
         if (ftso?.price) {
           noteSource("ftso", true, null);
-          remember(key, ftso.price, "ftso");
-          return decorate(ftso.price, resolved, "ftso");
+          const info = await applyUsdDenominatedPrice(
+            ftso.price,
+            resolved,
+            "ftso",
+            currency
+          );
+          if (info.price != null) {
+            remember(key, info.price, "ftso");
+          }
+          return info;
         }
         noteSource("ftso", false, "empty");
       } catch (err) {
@@ -296,11 +392,15 @@ async function getTokenPriceInfo(contractAddress, isNative = false) {
     }
 
     try {
-      const cgPrice = await fetchCoinGeckoPrice(resolved.address, resolved.isNative);
+      const cgPrice = await fetchCoinGeckoPrice(
+        resolved.address,
+        resolved.isNative,
+        currency
+      );
       if (cgPrice) {
         noteSource("coingecko", true, null);
         remember(key, cgPrice, "coingecko");
-        return decorate(cgPrice, resolved, "coingecko");
+        return decorate(cgPrice, resolved, "coingecko", currency);
       }
       noteSource("coingecko", false, "empty");
     } catch (err) {
@@ -310,11 +410,19 @@ async function getTokenPriceInfo(contractAddress, isNative = false) {
 
     if (!resolved.isNative && resolved.address) {
       try {
-        const dexPrice = await fetchGeckoTerminalPrice(resolved.address);
-        if (dexPrice) {
+        const dexUsdPrice = await fetchGeckoTerminalPrice(resolved.address);
+        if (dexUsdPrice) {
           noteSource("dex", true, null);
-          remember(key, dexPrice, "dex");
-          return decorate(dexPrice, resolved, "dex");
+          const info = await applyUsdDenominatedPrice(
+            dexUsdPrice,
+            resolved,
+            "dex",
+            currency
+          );
+          if (info.price != null) {
+            remember(key, info.price, "dex");
+          }
+          return info;
         }
         noteSource("dex", false, "empty");
       } catch (err) {
@@ -323,20 +431,23 @@ async function getTokenPriceInfo(contractAddress, isNative = false) {
       }
     }
 
-    return decorate(null, resolved, null);
+    return decorate(null, resolved, null, currency);
   } catch (err) {
     log.warn("price fetch error", { error: err.message });
+    const code = normalizeCurrency(currency) || DEFAULT_CURRENCY;
     return {
       price: null,
+      currency: code,
       estimatedFromWflr: false,
       source: null,
       sourceLabel: null,
+      sourceAttribution: null,
     };
   }
 }
 
-async function getTokenPrice(contractAddress, isNative = false) {
-  const info = await getTokenPriceInfo(contractAddress, isNative);
+async function getTokenPrice(contractAddress, isNative = false, currency = DEFAULT_CURRENCY) {
+  const info = await getTokenPriceInfo(contractAddress, isNative, currency);
   return info.price;
 }
 
@@ -351,6 +462,9 @@ function getPriceSourceHealth() {
 function resetPriceCacheForTests() {
   for (const key of Object.keys(priceCache)) {
     delete priceCache[key];
+  }
+  for (const key of Object.keys(fxCache)) {
+    delete fxCache[key];
   }
   ftsoReaderOverride = null;
   sleepFn = sleep;
@@ -379,6 +493,9 @@ module.exports.getPriceSourceHealth = getPriceSourceHealth;
 module.exports.setFtsoReaderForTests = setFtsoReaderForTests;
 module.exports.setPriceSleepForTests = setPriceSleepForTests;
 module.exports.sourceLabel = sourceLabel;
+module.exports.priceSourceAttribution = priceSourceAttribution;
+module.exports.usdToCurrencyFactor = usdToCurrencyFactor;
+module.exports.convertUsdPrice = convertUsdPrice;
 module.exports.WFLR_ADDRESS = WFLR_ADDRESS;
 module.exports.RNAT_ADDRESS = RNAT_ADDRESS;
 module.exports.FXRP_ADDRESS = FXRP_ADDRESS;

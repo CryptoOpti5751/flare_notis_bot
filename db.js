@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const sqlite3 = require("sqlite3").verbose();
 const log = require("./log");
+const { DEFAULT_CURRENCY, normalizeCurrency } = require("./currency");
 
 const CLOUD_DB_PATH = "/cursor/stores/user/flare_notis_bot/watchers.db";
 const LOCK_STALE_MS = 30_000;
@@ -231,6 +232,10 @@ function maybeCopyLocalDb(dbPath) {
   }
 }
 
+function alertCurrencyStateKey(chatId) {
+  return `alert_currency:${String(chatId).trim()}`;
+}
+
 function createApi(db) {
   async function getState(key) {
     const row = await get(db, "SELECT value FROM bot_state WHERE key = ?", [key]);
@@ -305,10 +310,25 @@ function createApi(db) {
         [id]
       );
       await clearCrossChainStateForChat(db, id);
+      await clearState(alertCurrencyStateKey(id));
       return {
         watchesRemoved: watches.changes,
         notificationsRemoved: notifications.changes,
       };
+    },
+
+    async getAlertCurrency(chatId) {
+      const raw = await getState(alertCurrencyStateKey(chatId));
+      return normalizeCurrency(raw) || DEFAULT_CURRENCY;
+    },
+
+    async setAlertCurrency(chatId, currencyCode) {
+      const normalized = normalizeCurrency(currencyCode);
+      if (!normalized) {
+        return { ok: false, reason: "unsupported" };
+      }
+      await setState(alertCurrencyStateKey(chatId), normalized);
+      return { ok: true, currency: normalized };
     },
 
     async clearCrossChainStateForWatch(chatId, address) {

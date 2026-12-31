@@ -63,6 +63,7 @@ function buildHelpText(chatId, env = process.env) {
     "/crosschain status — link status and poller health",
     "(Alerts when enabled) validator staking rewards claimable on C-chain (R1), P-chain delegation active/unlock (S3/S4/S6)",
     "/setpaddress <0x> <P-address> — manual P-chain link if auto-link fails",
+    "/currency [code|list] — fiat for alert estimates (default USD)",
   ];
   lines.push(
     "/status — cursor, lag, RPC, prices",

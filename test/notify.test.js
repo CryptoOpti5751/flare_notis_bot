@@ -109,7 +109,16 @@ async function testUtcStampAndAlertShape() {
     to: "0x" + "bb".repeat(20),
   };
   const prices = new Map([
-    [transfer, { price: 0.5, sourceLabel: "FTSO", estimatedFromWflr: false }],
+    [
+      transfer,
+      {
+        price: 0.5,
+        currency: "usd",
+        source: "ftso",
+        sourceAttribution: "Price data by Flare FTSO",
+        estimatedFromWflr: false,
+      },
+    ],
   ]);
   const text = formatAlertMessage({
     activity: { summary: "Received native FLR" },
@@ -123,7 +132,8 @@ async function testUtcStampAndAlertShape() {
   assert.ok(text.includes("📋 Activity: Received native FLR"));
   assert.ok(text.includes("📅 Date: 11/14/2023 UTC"));
   assert.ok(text.includes("⏰ Time: 22:13:20 UTC"));
-  assert.ok(text.includes("🪙 Received 2 FLR (~$1.00 USD) (FTSO)"));
+  assert.ok(text.includes("🪙 Received 2 FLR (~$1.00 USD)"));
+  assert.ok(text.includes("ℹ️ Price data by Flare FTSO"));
   assert.ok(text.includes("📤 Send Address:"));
   assert.ok(text.includes("📥 Receive Address: wallet_one"));
 }

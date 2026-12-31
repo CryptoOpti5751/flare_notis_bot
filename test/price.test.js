@@ -22,15 +22,13 @@ const {
     FLR_USD_FEED,
     XRP_USD_FEED,
     GECKO_ACCEPT,
+    priceSourceAttribution,
 } = require("../price");
+const { formatFiatEstimate } = require("../currency");
 
-/** Matches flareWatcher.js USD suffix for token transfer lines */
+/** Matches notify.js fiat suffix for token transfer lines */
 function telegramUsdSuffix(amount, price) {
-    if (!price) {
-        return "";
-    }
-    const value = (parseFloat(amount) * price).toFixed(2);
-    return ` (~$${value} USD)`;
+    return formatFiatEstimate(amount, price, "usd");
 }
 
 /** Matches flareWatcher.js footer when rFLR used a wFLR estimate */
@@ -329,6 +327,24 @@ async function testRflrUsesFtsoFlrFeed() {
     });
 }
 
+async function testEurConversionFromFtsoUsd() {
+    await withMockedAxiosGet(async (url, config) => {
+        if (url.includes("coingecko.com") && config?.params?.ids === "tether") {
+            return {
+                data: { tether: { usd: 1, eur: 0.9 } },
+            };
+        }
+        throw new Error(`Unexpected URL: ${url} ${JSON.stringify(config?.params)}`);
+    }, async () => {
+        setFtsoReaderForTests(async () => ({ price: 0.1 }));
+        const info = await getTokenPriceInfo(null, true, "eur");
+        assert.strictEqual(info.currency, "eur");
+        assert.ok(Math.abs(info.price - 0.09) < 1e-9);
+        assert.strictEqual(priceSourceAttribution(info.source), "Price data by Flare FTSO");
+        assert.ok(formatFiatEstimate("10", info.price, "eur").includes("EUR"));
+    });
+}
+
 async function testGeckoTerminalBatch() {
     const a = "0x" + "11".repeat(20);
     const b = "0x" + "22".repeat(20);
@@ -363,6 +379,7 @@ async function main() {
     await testFtsoFailureFallsThroughToCoinGeckoThenDex();
     await testCoinGecko429Backoff();
     await testRflrUsesFtsoFlrFeed();
+    await testEurConversionFromFtsoUsd();
     await testGeckoTerminalBatch();
     console.log("price.test.js: all assertions passed");
 }

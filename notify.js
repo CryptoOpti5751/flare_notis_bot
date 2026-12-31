@@ -1,6 +1,7 @@
 const log = require("./log");
 const { sleep, isDryRun } = require("./util");
-const { RFLR_PRICE_NOTE } = require("./price");
+const { RFLR_PRICE_NOTE, priceSourceAttribution } = require("./price");
+const { DEFAULT_CURRENCY, formatFiatEstimate, normalizeCurrency } = require("./currency");
 
 function formatUtcStamp(unixSeconds) {
   const date = new Date(Number(unixSeconds) * 1000);
@@ -83,7 +84,9 @@ function formatAlertMessage({
   tx,
   blockTimestamp,
   prices,
+  currency = DEFAULT_CURRENCY,
 }) {
+  const displayCurrency = normalizeCurrency(currency) || DEFAULT_CURRENCY;
   const stamp = formatUtcStamp(blockTimestamp);
   let message = "🚨 Flare Transaction Alert\n\n";
   message += `📋 Activity: ${activity.summary}`;
@@ -104,6 +107,7 @@ function formatAlertMessage({
     : watch.address;
 
   let usedRflrWflrEstimate = false;
+  const attributions = new Set();
   for (const transfer of tokenTransfers) {
     const direction = transfer.to === watch.address.toLowerCase() ? "Received" : "Sent";
     const sendDisplay =
@@ -111,24 +115,30 @@ function formatAlertMessage({
     const receiveDisplay =
       transfer.to === watch.address.toLowerCase() ? watchedDisplay : transfer.to;
     const priceInfo = prices?.get(transfer) || null;
-    let usdValue = "";
+    let fiatSuffix = "";
     if (priceInfo?.price) {
-      const value = (parseFloat(transfer.amount) * priceInfo.price).toFixed(2);
-      usdValue = ` (~$${value} USD)`;
-      if (priceInfo.sourceLabel) {
-        usdValue += ` (${priceInfo.sourceLabel})`;
+      const priceCurrency = normalizeCurrency(priceInfo.currency) || displayCurrency;
+      fiatSuffix = formatFiatEstimate(transfer.amount, priceInfo.price, priceCurrency);
+      const attribution =
+        priceInfo.sourceAttribution ||
+        priceSourceAttribution(priceInfo.source);
+      if (attribution) {
+        attributions.add(attribution);
       }
       if (priceInfo.estimatedFromWflr) {
         usedRflrWflrEstimate = true;
       }
     }
-    message += `🪙 ${direction} ${transfer.amount} ${transfer.symbol}${usdValue}\n`;
+    message += `🪙 ${direction} ${transfer.amount} ${transfer.symbol}${fiatSuffix}\n`;
     message += `📤 Send Address: ${sendDisplay}\n`;
     message += `📥 Receive Address: ${receiveDisplay}\n\n`;
   }
 
   if (usedRflrWflrEstimate) {
     message += `ℹ️ ${RFLR_PRICE_NOTE}\n`;
+  }
+  for (const line of attributions) {
+    message += `ℹ️ ${line}\n`;
   }
   return message;
 }

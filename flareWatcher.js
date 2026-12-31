@@ -175,14 +175,19 @@ async function enrichAlert(alert, deps) {
   });
   activity = await enrichFtsoClaimActivity(activity, { provider });
 
+  const store = deps.store;
+  const currency =
+    deps.alertCurrency ||
+    (store && (await store.getAlertCurrency(alert.watch.chatId))) ||
+    undefined;
   const priceFn = deps.getTokenPriceInfo || getPrice.getTokenPriceInfo;
   const prices = new Map();
   for (let i = 0; i < transfersWithRewards.length; i += 1) {
     const transfer = transfersWithRewards[i];
     const info =
       transfer.symbol === "FLR"
-        ? await priceFn(null, true)
-        : await priceFn(transfer.contract, false);
+        ? await priceFn(null, true, currency)
+        : await priceFn(transfer.contract, false, currency);
     prices.set(transfer, info);
   }
 
@@ -194,6 +199,7 @@ async function enrichAlert(alert, deps) {
     tx,
     blockTimestamp: timestamp,
     prices,
+    currency,
   });
   return { text, tx };
 }
