@@ -16,7 +16,11 @@ const {
   DM_ONLY_REPLY,
   showGlobalBotMetrics,
 } = require("./privacy");
-const { buildHelpText, getSetMyCommandsPayload } = require("./commandCatalog");
+const {
+  buildHelpText,
+  buildOnboardingText,
+  getSetMyCommandsPayload,
+} = require("./commandCatalog");
 const { normalizeStoredPAddress } = require("./flareNetwork");
 const { getCrossChainRuntime } = require("./crossChainWatcher");
 const {
@@ -654,7 +658,10 @@ function registerCommands(bot, { store }) {
   }
 
   bot.onText(new RegExp(`\\/start${BOT_SUFFIX}`), guard(bot, async (msg) => {
-    await sendWelcomeMenusFixed(msg.chat.id);
+    const chatId = msg.chat.id;
+    const watches = await store.listWatches(chatId);
+    const body = watches.length ? buildHelpText(chatId) : buildOnboardingText();
+    await sendWelcomeMenusFixed(chatId, body);
   }));
 
   bot.onText(new RegExp(`\\/help${BOT_SUFFIX}`), guard(bot, async (msg) => {

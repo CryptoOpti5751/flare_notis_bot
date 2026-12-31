@@ -61,7 +61,7 @@ Telegram shows these in the **/** menu (registered at startup via `setMyCommands
 
 | Command | What it does |
 | --- | --- |
-| `/start` | Welcome text, command list, keyboards (same as `/help`) |
+| `/start` | Onboarding steps when you have no watches yet; otherwise same as `/help` (full list + keyboards) |
 | `/watch <address> [nickname]` | Track a wallet (`0x` address required); bare `/watch` prompts for input |
 | `/unwatch <address>` | Stop tracking it; bare `/unwatch` shows pick-a-wallet buttons |
 | `/list` | Wallets for this chat (nicknames escaped for Markdown) |
