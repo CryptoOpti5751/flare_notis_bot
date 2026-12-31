@@ -1,4 +1,5 @@
 const { formatFlrWei } = require("./crossChainDiff");
+const { pChainTxUrl } = require("./explorerUrls");
 const STAKE_TOOL =
   "https://dev.flare.network/network/guides/using-flare-stake-tool";
 
@@ -39,6 +40,12 @@ function formatStakeAlert({ event, watch, pAddress }) {
   message += `👛 Wallet: ${wallet}\n`;
   if (pAddress) {
     message += `🔗 P-chain: ${pAddress}\n`;
+  }
+  if (event?.type === "S3" && event.txId) {
+    const url = pChainTxUrl(event.txId);
+    if (url) {
+      message += `🔗 Tx: ${url}\n`;
+    }
   }
   message += `\n${body}\n\n`;
   message += `ℹ️ Stake tool: ${STAKE_TOOL}`;

@@ -5,6 +5,7 @@ const { describeDigitalDynamixNftReward } = require("./digitalDynamixRewards");
 const { describeHpManaWflrReward } = require("./hpManaRewards");
 const { describeFlareForwardBondReward } = require("./flareForwardBondRewards");
 const { describeFlareSystemRewardClaim } = require("./flareSystemRewards");
+const { describeFAssetActivity } = require("./fassetsDescribe");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const RNAT_ADDRESS = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
@@ -646,6 +647,16 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   });
   if (flareSystemReward) {
     return flareSystemReward;
+  }
+
+  const fassetActivity = describeFAssetActivity({
+    tx,
+    receipt,
+    watchAddress: watch,
+    tokenTransfers,
+  });
+  if (fassetActivity) {
+    return fassetActivity;
   }
 
   if (flags.nftMintToWatch) {

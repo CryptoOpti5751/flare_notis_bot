@@ -120,11 +120,14 @@ async function testUtcStampAndAlertShape() {
       },
     ],
   ]);
+  const watchAddr = transfer.to;
+  const tx = { hash: "0x" + "ab".repeat(32), from: "0x" + "dd".repeat(20), to: watchAddr };
   const text = formatAlertMessage({
     activity: { summary: "Received native FLR" },
     tokenTransfers: [transfer],
-    watch: { address: transfer.to, nickname: "wallet_one" },
-    tx: { hash: "0x" + "ab".repeat(32) },
+    watch: { address: watchAddr, nickname: "wallet_one" },
+    tx,
+    receipt: { gasUsed: 21_000n, effectiveGasPrice: 1_000_000_000n },
     blockTimestamp: 1_700_000_000,
     prices,
   });
@@ -136,6 +139,33 @@ async function testUtcStampAndAlertShape() {
   assert.ok(text.includes("ℹ️ Price data by Flare FTSO"));
   assert.ok(text.includes("📤 Send Address:"));
   assert.ok(text.includes("📥 Receive Address: wallet_one"));
+  assert.ok(text.includes("https://flare-explorer.flare.network/tx/"));
+  assert.ok(!text.includes("Fee paid"), "receiver should not show gas fee");
+}
+
+async function testAlertShowsFeeWhenSender() {
+  const from = "0x" + "ee".repeat(20);
+  const to = "0x" + "ff".repeat(20);
+  const transfer = {
+    symbol: "FXRP",
+    amount: "20",
+    from,
+    to,
+    contract: "0xad552a648c74d49e10027ab8a618a3ad4901c5be",
+  };
+  const text = formatAlertMessage({
+    activity: { summary: "Sent FXRP" },
+    tokenTransfers: [transfer],
+    watch: { address: from },
+    tx: { hash: "0x" + "11".repeat(32), from, to: transfer.contract },
+    receipt: { gasUsed: 100_000n, effectiveGasPrice: 25_000_000_000n },
+    blockTimestamp: 1_700_000_000,
+    prices: new Map(),
+    flrPriceInfo: { price: 0.02, currency: "usd", source: "ftso" },
+    currency: "usd",
+  });
+  assert.ok(text.includes("⛽ Fee paid:"));
+  assert.ok(text.includes("FLR"));
 }
 
 async function main() {
@@ -143,6 +173,7 @@ async function main() {
   await testFailedSendStaysUnsent();
   await testRetryAfterIsHonoured();
   await testUtcStampAndAlertShape();
+  await testAlertShowsFeeWhenSender();
   console.log("notify.test.js: all assertions passed");
 }
 

@@ -2,6 +2,7 @@ const log = require("./log");
 const { sleep, isDryRun } = require("./util");
 const { RFLR_PRICE_NOTE, priceSourceAttribution } = require("./price");
 const { DEFAULT_CURRENCY, formatFiatEstimate, normalizeCurrency } = require("./currency");
+const { formatTxExplorerLines, formatTxFeeLine } = require("./txDisplay");
 
 function formatUtcStamp(unixSeconds) {
   const date = new Date(Number(unixSeconds) * 1000);
@@ -82,8 +83,10 @@ function formatAlertMessage({
   tokenTransfers,
   watch,
   tx,
+  receipt,
   blockTimestamp,
   prices,
+  flrPriceInfo,
   currency = DEFAULT_CURRENCY,
 }) {
   const displayCurrency = normalizeCurrency(currency) || DEFAULT_CURRENCY;
@@ -100,7 +103,20 @@ function formatAlertMessage({
   message += "\n\n";
   message += `📅 Date: ${stamp.date}\n`;
   message += `⏰ Time: ${stamp.time}\n`;
-  message += `🔗 Tx: ${tx.hash}\n\n`;
+  for (const line of formatTxExplorerLines({ hash: tx.hash, activity })) {
+    message += `${line}\n`;
+  }
+  const feeLine = formatTxFeeLine({
+    tx,
+    receipt,
+    watchAddress: watch.address,
+    flrPriceInfo,
+    currency: displayCurrency,
+  });
+  if (feeLine) {
+    message += `${feeLine}\n`;
+  }
+  message += "\n";
 
   const watchedDisplay = watch.nickname
     ? `${watch.nickname} (${watch.address})`

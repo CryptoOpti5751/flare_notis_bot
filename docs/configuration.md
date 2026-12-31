@@ -76,6 +76,10 @@ Secrets stay in the environment. Do not commit `.env`. Copy [`.env.example`](../
 | `HTTP_TIMEOUT_MS` | Axios timeout for prices, Blockscout, heartbeats, and the FTSO provider list. Default `10000`. |
 | `BLOCKSCOUT_API_MODE` | `auto` (default), `v1`, or `v2`. The v2 `/internal-transactions` route hung with no bytes in testing, so `auto` tries it once and then uses the same host's `module=account&action=txlistinternal` API, which accepts a block range. Set `v1` to skip the v2 probe, or `v2` to use only that route. |
 | `BLOCKSCOUT_DISABLED` | `1` skips internal-transaction lookups. |
+| `FLARE_CCHAIN_EXPLORER_BASE` | C-chain explorer links in alerts (default `https://flare-explorer.flare.network`). |
+| `FLARE_PCHAIN_EXPLORER_BASE` | P-chain staking alert links (default `https://flare.space/dapp/p-chain-explorer`). |
+| `FASSETS_EXPLORER_BASE` | FAssets mint/redeem alert links (default `https://flare.space/dapp/fassets-explorer`). |
+| `FASSETS_EXPLORER_NETWORK` | Query param for FAssets explorer (default `flr`). |
 
 ## Admin alerts and reports
 
