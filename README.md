@@ -29,6 +29,10 @@ Alerts include block time in **UTC**, a human-readable **activity** line, token 
 
 - FTSO v2 for FLR, WFLR, and FXRP, then CoinGecko, then GeckoTerminal on `flare`
 
+**rFLR rewards claim** (classified activity, not a generic transfer): project name and ID, claim month, FTSO USD, and the wFLR price-estimate footnote when rFLR has no direct quote.
+
+![Telegram alert: rFLR rewards claim (Enosys, November 2026) with FTSO USD and wFLR estimate note](docs/images/sample-alert-rflr-rewards.png)
+
 See [P-chain & staking roadmap](docs/p-chain-staking-alerts-roadmap.md) for shipped vs deferred alert types.
 
 ## Quick start (self-host)
