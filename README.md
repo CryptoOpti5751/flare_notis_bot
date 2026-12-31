@@ -25,6 +25,8 @@ Alerts include block time in **UTC**, a human-readable **activity** line, token 
 - C↔P export / import and funds waiting to import (`/crosschain`, `/setpaddress`)
 - Validator staking rewards claimable on C-chain (**R1**), P-chain delegation active / unlock (**S3** / **S4**), and nudge if unlocked FLR stays on P (**S6**)
 
+![Telegram alert: cross-chain import to P-chain completed, with linked P-address and stake tool guide](docs/images/sample-alert-cross-chain-import.png)
+
 **Pricing**
 
 - FTSO v2 for FLR, WFLR, and FXRP, then CoinGecko, then GeckoTerminal on `flare`
