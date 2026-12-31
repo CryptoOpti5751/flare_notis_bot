@@ -270,6 +270,11 @@
       "protocol": "flamix.trade",
       "roles": ["perps"]
     },
+    "0x2a3fe068cd92178554cabcf7c95adf49b4b0b6a8": {
+      "name": "FAssets AssetManager (FXRP)",
+      "protocol": "FAssets",
+      "roles": ["fasset"]
+    },
 
     "0x79bc03d5cfa057fa805f3eed30b8b3b2ae8a3f81": {
       "name": "Digital Dynamix DYNMX token",
