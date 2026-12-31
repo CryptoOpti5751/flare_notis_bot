@@ -103,8 +103,9 @@ async function testProcessRangeSendsIncomingAlert() {
     getTokenMeta: async () => ({ symbol: "USDT", decimals: 6 }),
     getTokenPriceInfo: async () => ({
       price: 1,
+      currency: "usd",
       source: "dex",
-      sourceLabel: "DEX",
+      sourceAttribution: "Powered by CoinGecko API",
       estimatedFromWflr: false,
     }),
     send: async (chatId, text) => {
@@ -113,7 +114,8 @@ async function testProcessRangeSendsIncomingAlert() {
   });
   assert.strictEqual(sent.length, 1);
   assert.strictEqual(String(sent[0].chatId), "9");
-  assert.ok(sent[0].text.includes("🪙 Received 1.5 USDT (~$1.50 USD) (DEX)"));
+  assert.ok(sent[0].text.includes("🪙 Received 1.5 USDT (~$1.50 USD)"));
+  assert.ok(sent[0].text.includes("ℹ️ Powered by CoinGecko API"));
   assert.ok(sent[0].text.includes("📅 Date: 11/14/2023 UTC"));
   assert.ok(sent[0].text.includes("Main"));
   assert.strictEqual(await store.getLastProcessedBlock(), 42);

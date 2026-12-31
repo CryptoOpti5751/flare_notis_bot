@@ -2,7 +2,12 @@ const { ethers } = require("ethers");
 const log = require("./log");
 const { redact } = require("./log");
 const { rpcCall, getRpcStatus, formatRpcUserError } = require("./chain");
-const { getTokenPriceInfo, getPriceSourceHealth } = require("./price");
+const { getTokenPriceInfo, getPriceSourceHealth, priceSourceAttribution } = require("./price");
+const {
+  currencyLabel,
+  listSupportedCurrenciesText,
+  normalizeCurrency,
+} = require("./currency");
 const { debugTransaction } = require("./debugTx");
 const { getWatcherRuntime } = require("./flareWatcher");
 const { formatDuration, isDryRun } = require("./util");
@@ -297,6 +302,42 @@ function registerCommands(bot, { store }) {
     await sendWatchList(chatId, watches);
   }));
 
+  bot.onText(/\/currency(?:@\w+)?(?:\s+(\S+))?/, guard(bot, async (msg, match) => {
+    const chatId = msg.chat.id;
+    const arg = match[1] ? String(match[1]).trim() : "";
+    const current = await store.getAlertCurrency(chatId);
+    if (!arg) {
+      await bot.sendMessage(
+        chatId,
+        [
+          `Alert price estimates use ${currencyLabel(current)}.`,
+          "Change with /currency eur (or another code).",
+          `/currency list — supported: ${listSupportedCurrenciesText()}`,
+        ].join("\n")
+      );
+      return;
+    }
+    if (arg.toLowerCase() === "list") {
+      await bot.sendMessage(
+        chatId,
+        `Supported currencies: ${listSupportedCurrenciesText()}\nCurrent: ${currencyLabel(current)}`
+      );
+      return;
+    }
+    const result = await store.setAlertCurrency(chatId, arg);
+    if (!result.ok) {
+      await bot.sendMessage(
+        chatId,
+        `❌ Unknown currency "${arg}". Use /currency list for supported codes.`
+      );
+      return;
+    }
+    await bot.sendMessage(
+      chatId,
+      `✅ Alert estimates will use ${currencyLabel(result.currency)}.`
+    );
+  }));
+
   bot.onText(/\/debugtx (.+)/, guard(bot, async (msg, match) => {
     const chatId = msg.chat.id;
     const parts = match[1].trim().split(/\s+/);
@@ -326,6 +367,7 @@ function registerCommands(bot, { store }) {
         lastAlert ? `${new Date(Number(lastAlert)).toISOString()} UTC` : "none"
       }`,
       `Your watches (this chat): ${await store.countWatches(chatId)}`,
+      `Alert currency: ${currencyLabel(await store.getAlertCurrency(chatId))}`,
       `Price sources: ${priceHealthText(getPriceSourceHealth())}`,
       `Uptime: ${formatDuration(Math.floor((Date.now() - runtime.startedAt) / 1000))}`,
     ];
@@ -357,9 +399,13 @@ function registerCommands(bot, { store }) {
       rpcLine = `RPC: FAIL ${redact(formatRpcUserError(err))}`;
     }
     try {
-      const info = await getTokenPriceInfo(null, true);
+      const alertCurrency = await store.getAlertCurrency(chatId);
+      const info = await getTokenPriceInfo(null, true, alertCurrency);
+      const attribution = info.sourceAttribution || priceSourceAttribution(info.source);
       priceLine = info.price
-        ? `FLR price: $${info.price} (${info.sourceLabel || "unknown"})`
+        ? `FLR price (${currencyLabel(alertCurrency)}): ${info.price}${
+            attribution ? ` — ${attribution}` : ""
+          }`
         : "FLR price: unavailable";
       if (!info.price) {
         ok = false;

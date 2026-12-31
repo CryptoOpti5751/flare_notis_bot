@@ -8,7 +8,7 @@ Telegram bot for [Flare](https://flare.network/) mainnet (C-chain): watch any `0
 
 Give people **clear, timely Telegram notifications** for wallets they care about—without reading explorers themselves. Built for everyday Flare users and for **Bifrost** users (no built-in push notifications on that wallet).
 
-Alerts include block time in **UTC**, a human-readable **activity** line, token legs, and price tags such as `(FTSO)`, `(CG)`, or `(DEX)`. The bot **polls new blocks**; it is not a wallet and does not hold keys. **Not financial advice.**
+Alerts include block time in **UTC**, a human-readable **activity** line, token legs, and a fiat estimate in your chosen currency (default **USD**, set with `/currency`) plus source attribution such as **Price data by Flare FTSO** or **Powered by CoinGecko API**. The bot **polls new blocks**; it is not a wallet and does not hold keys. **Not financial advice.**
 
 **Limits:** Flare **mainnet** only (`FLARE_CHAIN_ID` 14). Typical latency is on the order of **15–45 seconds** with default polling ([details](#notification-latency)). Success targets from the original product doc: working alerts, usually under ~2 minutes from confirmation, low hosting cost, high uptime when self-hosted responsibly.
 
@@ -61,6 +61,7 @@ Runs the test suite (`node test/run.js`). CI runs `npm ci` and `npm test` on pus
 | `/crosschain on\|off [address]` | Toggle C↔P export/import alerts (on by default for new watches) |
 | `/crosschain status` | Per-watch link status and cross-chain poller health |
 | `/setpaddress <0x> <P-address>` | Manually link a watched C-chain wallet to its P-address |
+| `/currency [code\|list]` | Fiat currency for alert price estimates (default USD) |
 | `/status` | Cursor, lag, RPC host, last alert time, watch count, price health, uptime |
 | `/health` | One RPC call and one FLR price check |
 | `/debugtx <txHash> [watchAddress]` | Classify a transaction (no alert sent) |
