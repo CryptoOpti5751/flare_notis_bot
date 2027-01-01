@@ -119,8 +119,8 @@ function formatDebugMessage({
 
   lines.push("🔍 Transaction debug");
   lines.push("");
-  for (const line of formatTxExplorerLines({ hash: tx.hash, activity })) {
-    lines.push(line.replace(/^🔗 Tx:/, "🔗 Hash:"));
+  for (const line of formatTxExplorerLines({ hash: tx.hash, activity, idLabel: "Hash" })) {
+    lines.push(line);
   }
   const feeLine = formatTxFeeLine({ tx, receipt, watchAddress });
   if (feeLine) {

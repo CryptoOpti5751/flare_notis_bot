@@ -1,15 +1,43 @@
 const { ethers } = require("ethers");
-const { primaryCChainTxExplorerUrl } = require("./explorerUrls");
+const { primaryCChainTxExplorerUrl, normalizeTxHash } = require("./explorerUrls");
 const { txFeeWei, watchPaidTxFee } = require("./txFee");
 const { formatFlrWei } = require("./crossChainDiff");
 const { formatFiatEstimate, normalizeCurrency, DEFAULT_CURRENCY } = require("./currency");
 
-function formatTxExplorerLines({ hash, activity }) {
-  const url = primaryCChainTxExplorerUrl(hash, activity);
-  if (!url) {
-    return [`🔗 Tx: ${hash}`];
+function explorerLinkLabel(activity) {
+  if (
+    activity?.category === "fasset_mint" ||
+    activity?.category === "fasset_redeem" ||
+    activity?.explorerPath === "minting" ||
+    activity?.explorerPath === "redemption"
+  ) {
+    return "See on FAssets explorer";
   }
-  return [`🔗 Tx: ${url}`];
+  return "See on block explorer";
+}
+
+function formatTxIdWithExplorerLink({ txId, explorerUrl, idLabel = "Tx", linkLabel }) {
+  const id = String(txId || "").trim();
+  if (!id) {
+    return [];
+  }
+  const lines = [`🔗 ${idLabel}: ${id}`];
+  if (explorerUrl) {
+    const label = linkLabel || "See on block explorer";
+    lines.push(`🔍 ${label}: ${explorerUrl}`);
+  }
+  return lines;
+}
+
+function formatTxExplorerLines({ hash, activity, idLabel = "Tx" }) {
+  const displayHash = normalizeTxHash(hash) || String(hash || "").trim();
+  const url = primaryCChainTxExplorerUrl(hash, activity);
+  return formatTxIdWithExplorerLink({
+    txId: displayHash,
+    explorerUrl: url,
+    idLabel,
+    linkLabel: explorerLinkLabel(activity),
+  });
 }
 
 function formatTxFeeLine({ tx, receipt, watchAddress, flrPriceInfo, currency }) {
@@ -35,6 +63,8 @@ function formatTxFeeLine({ tx, receipt, watchAddress, flrPriceInfo, currency }) 
 }
 
 module.exports = {
+  explorerLinkLabel,
+  formatTxIdWithExplorerLink,
   formatTxExplorerLines,
   formatTxFeeLine,
 };

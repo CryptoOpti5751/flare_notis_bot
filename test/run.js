@@ -19,6 +19,7 @@ const tests = [
   "cursor.test.js",
   "explorerUrls.test.js",
   "txFee.test.js",
+  "txDisplay.test.js",
   "fassetsDescribe.test.js",
   "notify.test.js",
   "incoming.test.js",
