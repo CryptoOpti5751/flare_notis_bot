@@ -1,4 +1,4 @@
-# Flare Transaction Alerts — PRD (archived)
+# Flare Address Notifications — PRD (archived)
 
 **Current behavior, commands, configuration, and deployment live in [README.md](README.md) and [docs/configuration.md](docs/configuration.md).** This file keeps the original vision and success metrics only.
 

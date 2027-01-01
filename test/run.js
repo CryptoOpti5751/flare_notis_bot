@@ -22,6 +22,7 @@ const tests = [
   "txFee.test.js",
   "txDisplay.test.js",
   "fassetsDescribe.test.js",
+  "projectMeta.test.js",
   "notify.test.js",
   "incoming.test.js",
   "blockscout.test.js",

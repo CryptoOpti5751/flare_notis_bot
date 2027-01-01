@@ -1,4 +1,5 @@
 const { PRIVACY_NOTICE } = require("./privacy");
+const { DISPLAY_NAME } = require("./projectMeta");
 
 /** @typedef {{ command: string, menuDescription: string, helpLine: string, registerMenu?: boolean }} CommandSpec */
 
@@ -108,7 +109,7 @@ function getSetMyCommandsPayload() {
 
 function buildHelpText(_chatId) {
   const lines = [
-    "👋 Flare wallet alerts",
+    `👋 ${DISPLAY_NAME}`,
     "",
     "Use the keypad below or tap the buttons under this message. You can still type any command.",
     "",
@@ -122,7 +123,7 @@ function buildHelpText(_chatId) {
 /** Shown on /start when this chat has no watched wallets yet. */
 function buildOnboardingText() {
   const lines = [
-    "👋 Welcome to Flare wallet alerts",
+    `👋 Welcome to ${DISPLAY_NAME}`,
     "",
     "Get started:",
     "1. Tap Add wallet below (or /watch) and paste your 0x address. Add an optional nickname after a space.",

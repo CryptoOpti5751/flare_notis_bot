@@ -3,6 +3,7 @@ const { sleep, isDryRun } = require("./util");
 const { RFLR_PRICE_NOTE, priceSourceAttribution } = require("./price");
 const { DEFAULT_CURRENCY, formatFiatEstimate, normalizeCurrency } = require("./currency");
 const { formatTxExplorerLines, formatTxFeeLine } = require("./txDisplay");
+const { DISPLAY_NAME } = require("./projectMeta");
 
 function formatUtcStamp(unixSeconds) {
   const date = new Date(Number(unixSeconds) * 1000);
@@ -91,7 +92,7 @@ function formatAlertMessage({
 }) {
   const displayCurrency = normalizeCurrency(currency) || DEFAULT_CURRENCY;
   const stamp = formatUtcStamp(blockTimestamp);
-  let message = "🚨 Flare Transaction Alert\n\n";
+  let message = `🚨 ${DISPLAY_NAME}\n\n`;
   message += `📋 Activity: ${activity.summary}`;
   if (activity.detail) {
     for (const line of String(activity.detail).split("\n")) {

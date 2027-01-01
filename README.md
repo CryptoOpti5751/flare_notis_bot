@@ -1,6 +1,6 @@
-# Flare alert notifications
+# Flare Address Notifications
 
-Telegram bot for [Flare](https://flare.network/) mainnet: watch any C-Chain ('0x') wallet address & receive Telegram alerts for transactions involving it.
+Open-source Telegram bot for [Flare](https://flare.network/) mainnet: watch 0x wallets, get labeled tx alerts (transfers, DeFi, rFLR, NFTs), cross-chain & P-chain staking nudges, fiat estimates via FTSO/CoinGecko. Self-host with Node.js. Not a wallet—no keys.
 
 Alerts include block time in **UTC**, a human-readable **activity** line, token legs, and a fiat estimate in your chosen currency (default **USD**, set with `/currency`) plus source attribution such as **Price data by Flare FTSO** or **Powered by CoinGecko API**. The bot **polls new blocks**; it is not a wallet and does not hold keys. **Not financial advice.**
 
@@ -60,7 +60,7 @@ Telegram shows these in the **/** menu (registered at startup via `setMyCommands
 
 | Command | What it does |
 | --- | --- |
-| `/start` |Welcome text, command list, keyboards otherwise same as `/help` (full list + keyboards) |
+| `/start` | Welcome text, command list, keyboards; otherwise same as `/help` (full list + keyboards) |
 | `/watch <address> [nickname]` | Track a wallet (`0x` address required); bare `/watch` prompts for input |
 | `/unwatch <address>` | Stop tracking it; bare `/unwatch` shows pick-a-wallet buttons |
 | `/list` | Wallets for this chat (nicknames escaped for Markdown) |

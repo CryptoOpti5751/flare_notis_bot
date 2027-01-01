@@ -1,7 +1,7 @@
 {
   "name": "flare_notis_bot",
   "version": "1.0.0",
-  "description": "Telegram bot for Flare wallet transaction alerts",
+  "description": "Open-source Telegram bot for Flare mainnet: watch 0x wallets, get labeled tx alerts (transfers, DeFi, rFLR, NFTs), cross-chain & P-chain staking nudges, fiat estimates via FTSO/CoinGecko. Self-host with Node.js. Not a wallet—no keys.",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
