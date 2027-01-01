@@ -139,7 +139,10 @@ async function testUtcStampAndAlertShape() {
   assert.ok(text.includes("ℹ️ Price data by Flare FTSO"));
   assert.ok(text.includes("📤 Send Address:"));
   assert.ok(text.includes("📥 Receive Address: wallet_one"));
-  assert.ok(text.includes("https://flare-explorer.flare.network/tx/"));
+  const txHash = "0x" + "ab".repeat(32);
+  assert.ok(text.includes(`🔗 Tx: ${txHash}`));
+  assert.ok(text.includes("See on block explorer:"));
+  assert.ok(text.includes(`https://flare-explorer.flare.network/tx/${txHash}`));
   assert.ok(!text.includes("Fee paid"), "receiver should not show gas fee");
 }
 
