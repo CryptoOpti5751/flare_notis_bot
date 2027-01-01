@@ -131,7 +131,7 @@ async function testUtcStampAndAlertShape() {
     blockTimestamp: 1_700_000_000,
     prices,
   });
-  assert.ok(text.startsWith("🚨 Flare Transaction Alert\n"));
+  assert.ok(text.startsWith("🚨 Flare Address Notifications\n"));
   assert.ok(text.includes("📋 Activity: Received native FLR"));
   assert.ok(text.includes("📅 Date: 11/14/2023 UTC"));
   assert.ok(text.includes("⏰ Time: 22:13:20 UTC"));
