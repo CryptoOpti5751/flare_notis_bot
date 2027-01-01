@@ -79,6 +79,7 @@ console.log("debugTx tests");
   assert.ok(msg.includes("SparkDEX V3 SwapRouter"));
   assert.ok(msg.includes("Primary protocol"));
   assert.ok(msg.includes("Category: swap"));
+  assert.ok(!msg.includes("📋 Activity:"), "technical appendix omits duplicate activity block");
 }
 
 assert.ok(isTxHash("0x" + "a".repeat(64)));
@@ -107,6 +108,9 @@ async function testDebugTransactionUsesStoreListWatches() {
     },
     async getTransactionReceipt() {
       return { blockNumber: 1, status: 1, logs: [] };
+    },
+    async getBlock() {
+      return { timestamp: 1_700_000_000 };
     },
   };
   const msg = await debugTransaction(hash, { chatId: "99", store, provider });

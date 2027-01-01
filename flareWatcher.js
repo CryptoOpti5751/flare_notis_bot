@@ -23,6 +23,7 @@ const {
   collapseInternalTransferAlerts,
 } = require("./internalTransferAlerts");
 const getPrice = require("./price");
+const { buildTokenPriceMap } = require("./alertPresentation");
 const { notifyAdmin, clearAdminCondition } = require("./adminAlert");
 const { isDryRun } = require("./util");
 
@@ -193,17 +194,11 @@ async function enrichAlert(alert, deps) {
     (store && (await store.getAlertCurrency(alert.watch.chatId))) ||
     undefined;
   const priceFn = deps.getTokenPriceInfo || getPrice.getTokenPriceInfo;
-  const prices = new Map();
-  for (let i = 0; i < transfersWithRewards.length; i += 1) {
-    const transfer = transfersWithRewards[i];
-    const info =
-      transfer.symbol === "FLR"
-        ? await priceFn(null, true, currency)
-        : await priceFn(transfer.contract, false, currency);
-    prices.set(transfer, info);
-  }
-
-  const flrPriceInfo = await priceFn(null, true, currency);
+  const { prices, flrPriceInfo } = await buildTokenPriceMap(
+    transfersWithRewards,
+    currency,
+    priceFn
+  );
   const timestamp = alert.timestamp ?? blockTimestamp(deps, alert.blockNumber);
   const allWatches = deps.watches || [];
   const chatWatches = allWatches.filter(

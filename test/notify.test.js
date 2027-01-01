@@ -1,6 +1,12 @@
 const assert = require("assert");
 const { openStore } = require("../db");
-const { deliverAlert, sendWithRetry, formatUtcStamp, formatAlertMessage } = require("../notify");
+const {
+  deliverAlert,
+  sendWithRetry,
+  formatUtcStamp,
+  formatAlertMessage,
+  FIAT_AT_CURRENT_NOTE,
+} = require("../notify");
 
 function retryAfterError(seconds) {
   const err = new Error(`Too Many Requests: retry after ${seconds}`);
@@ -137,6 +143,7 @@ async function testUtcStampAndAlertShape() {
   assert.ok(text.includes("⏰ Time: 22:13:20 UTC"));
   assert.ok(text.includes("🪙 Received 2 FLR (~$1.00 USD)"));
   assert.ok(text.includes("ℹ️ Price data by Flare FTSO"));
+  assert.ok(text.includes(FIAT_AT_CURRENT_NOTE));
   assert.ok(text.includes("📤 Send Address:"));
   assert.ok(text.includes("📥 Receive Address: wallet_one"));
   const txHash = "0x" + "ab".repeat(32);
@@ -200,6 +207,7 @@ async function testAlertShowsFeeWhenSender() {
   });
   assert.ok(text.includes("⛽ Fee paid:"));
   assert.ok(text.includes("FLR"));
+  assert.ok(text.includes(FIAT_AT_CURRENT_NOTE));
 }
 
 async function main() {

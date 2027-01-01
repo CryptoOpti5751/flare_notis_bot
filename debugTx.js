@@ -3,9 +3,15 @@ const { collectTokenTransfers } = require("./txParse");
 const { describeTransaction, getSelector, resolveFlareContext } = require("./txDescribe");
 const { enrichFtsoClaimActivity } = require("./ftsoProviders");
 const { augmentTokenTransfersWithFlareRewards } = require("./flareSystemRewards");
-const { formatTxExplorerLines, formatTxFeeLine } = require("./txDisplay");
 const { getDefaultStore } = require("./db");
 const { FLARECAT_FXRP_SENDER } = require("./flareCatFxrpReward");
+const { formatAlertMessage, FIAT_AT_CURRENT_NOTE } = require("./notify");
+const { INTERNAL_TRANSFER_SUMMARY } = require("./internalTransferAlerts");
+const {
+  buildTokenPriceMap,
+  watchRecordForAddress,
+  isChatInternalWalletTransfer,
+} = require("./alertPresentation");
 
 const ERC20_TRANSFER_TOPIC =
   "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
@@ -104,28 +110,31 @@ function resolveWatchAddress(tx, explicitWatch, watches, receipt) {
   return from;
 }
 
-function formatDebugMessage({
+function normalizeTxFields(tx) {
+  return {
+    hash: String(tx.hash).toLowerCase(),
+    from: tx.from?.toLowerCase() || null,
+    to: tx.to?.toLowerCase() || null,
+    value: typeof tx.value === "bigint" ? tx.value : BigInt(tx.value || 0),
+    data: tx.data || "0x",
+  };
+}
+
+function formatDebugTechnicalAppendix({
   tx,
   receipt,
   watchAddress,
-  tokenTransfers,
   activity,
   flareTarget,
   logMatches,
   nftCollection,
+  tokenTransfers,
 }) {
   const selector = getSelector(tx);
   const lines = [];
 
-  lines.push("🔍 Transaction debug");
   lines.push("");
-  for (const line of formatTxExplorerLines({ hash: tx.hash, activity, idLabel: "Hash" })) {
-    lines.push(line);
-  }
-  const feeLine = formatTxFeeLine({ tx, receipt, watchAddress });
-  if (feeLine) {
-    lines.push(feeLine);
-  }
+  lines.push("─── Debug details ───");
   lines.push(`👤 Watch context: ${watchAddress}`);
   lines.push(`📦 Block: ${receipt.blockNumber}`);
   lines.push(`✅ Status: ${receipt.status === 1 ? "success" : "failed"}`);
@@ -166,25 +175,11 @@ function formatDebugMessage({
     }
   }
 
-  lines.push("");
-  lines.push(`📋 Activity: ${activity.summary}`);
   lines.push(`   Category: ${activity.category}`);
   if (activity.protocol) {
     lines.push(`   Protocol: ${activity.protocol}`);
   }
-  if (activity.detail) {
-    const detailLines = String(activity.detail).split("\n").filter(Boolean);
-    if (detailLines.length === 1) {
-      lines.push(`   Detail: ${detailLines[0]}`);
-    } else {
-      lines.push("   Detail:");
-      for (const line of detailLines) {
-        lines.push(`     ${line}`);
-      }
-    }
-  }
 
-  lines.push("");
   if (!tokenTransfers.length) {
     lines.push("🪙 Token movements: none matched for watch address");
     if (
@@ -202,16 +197,14 @@ function formatDebugMessage({
         );
       }
     }
-  } else {
-    lines.push("🪙 Token movements:");
-    for (const t of tokenTransfers) {
-      const direction = t.to === watchAddress ? "Received" : "Sent";
-      lines.push(`   • ${direction} ${t.amount} ${t.symbol}`);
-      lines.push(`     ${t.from} → ${t.to}`);
-    }
   }
 
   return lines.join("\n");
+}
+
+/** @deprecated use formatDebugTechnicalAppendix; kept for tests */
+function formatDebugMessage(args) {
+  return formatDebugTechnicalAppendix(args);
 }
 
 /**
@@ -237,9 +230,17 @@ async function debugTransaction(txHash, options = {}) {
     throw new Error("Transaction receipt not found (tx may be pending).");
   }
 
+  const block =
+    options.block ||
+    (receipt.blockNumber != null
+      ? await provider.getBlock(receipt.blockNumber)
+      : null);
+  const blockTimestamp =
+    block?.timestamp ?? Math.floor(Date.now() / 1000);
+
   let watches = [];
+  const store = options.store || getDefaultStore();
   if (options.chatId != null) {
-    const store = options.store || getDefaultStore();
     watches = await store.listWatches(options.chatId);
   }
 
@@ -269,6 +270,19 @@ async function debugTransaction(txHash, options = {}) {
   });
   activity = await enrichFtsoClaimActivity(activity, { provider });
 
+  const internalWalletTransfer = isChatInternalWalletTransfer(
+    tokenTransfers,
+    watches
+  );
+  let displayActivity = activity;
+  if (internalWalletTransfer) {
+    displayActivity = {
+      ...activity,
+      category: "internal_wallet_transfer",
+      summary: INTERNAL_TRANSFER_SUMMARY,
+    };
+  }
+
   const { flareTarget, logMatches, nftCollection } = resolveFlareContext({
     tx,
     receipt,
@@ -276,8 +290,38 @@ async function debugTransaction(txHash, options = {}) {
     watchAddress,
   });
 
-  return formatDebugMessage({
-    tx,
+  let currency = options.currency;
+  if (currency == null && options.chatId != null) {
+    currency = await store.getAlertCurrency(options.chatId);
+  }
+
+  const priceFn = options.getTokenPriceInfo;
+  const { prices, flrPriceInfo } = await buildTokenPriceMap(
+    tokenTransfers,
+    currency,
+    priceFn
+  );
+
+  const watch = watchRecordForAddress(watches, watchAddress);
+  const txNorm = normalizeTxFields(tx);
+
+  const alertBody = formatAlertMessage({
+    activity: displayActivity,
+    tokenTransfers,
+    watch,
+    tx: txNorm,
+    receipt,
+    blockTimestamp,
+    prices,
+    flrPriceInfo,
+    currency,
+    chatWatches: watches,
+    internalWalletTransfer,
+    titleLine: "🔍 Transaction debug",
+  });
+
+  const appendix = formatDebugTechnicalAppendix({
+    tx: txNorm,
     receipt,
     watchAddress,
     tokenTransfers,
@@ -286,13 +330,17 @@ async function debugTransaction(txHash, options = {}) {
     logMatches,
     nftCollection,
   });
+
+  return `${alertBody}${appendix}`;
 }
 
 module.exports = {
   debugTransaction,
   formatDebugMessage,
+  formatDebugTechnicalAppendix,
   resolveWatchAddress,
   findWatchedInTransferLogs,
   isTxHash,
   isAddress,
+  FIAT_AT_CURRENT_NOTE,
 };
