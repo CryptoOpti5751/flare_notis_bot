@@ -5,6 +5,10 @@ const { DEFAULT_CURRENCY, formatFiatEstimate, normalizeCurrency } = require("./c
 const { formatTxExplorerLines, formatTxFeeLine } = require("./txDisplay");
 const { DISPLAY_NAME } = require("./projectMeta");
 
+/** Shown when fiat estimates appear on alerts or debug output. */
+const FIAT_AT_CURRENT_NOTE =
+  "Fiat amounts use current prices, not the price at transaction time.";
+
 function formatUtcStamp(unixSeconds) {
   const date = new Date(Number(unixSeconds) * 1000);
   const day = date.toLocaleDateString("en-US", { timeZone: "UTC" });
@@ -114,10 +118,12 @@ function formatAlertMessage({
   currency = DEFAULT_CURRENCY,
   chatWatches = [],
   internalWalletTransfer = false,
+  titleLine = null,
 }) {
   const displayCurrency = normalizeCurrency(currency) || DEFAULT_CURRENCY;
   const stamp = formatUtcStamp(blockTimestamp);
-  let message = `🚨 ${DISPLAY_NAME}\n\n`;
+  let showedFiatEstimate = false;
+  let message = `${titleLine ?? `🚨 ${DISPLAY_NAME}`}\n\n`;
   message += `📋 Activity: ${activity.summary}`;
   if (activity.detail) {
     for (const line of String(activity.detail).split("\n")) {
@@ -147,6 +153,9 @@ function formatAlertMessage({
   }
   if (feeLine) {
     message += `${feeLine}\n`;
+    if (feeLine.includes("(~")) {
+      showedFiatEstimate = true;
+    }
   }
   message += "\n";
 
@@ -165,6 +174,9 @@ function formatAlertMessage({
     if (priceInfo?.price) {
       const priceCurrency = normalizeCurrency(priceInfo.currency) || displayCurrency;
       fiatSuffix = formatFiatEstimate(transfer.amount, priceInfo.price, priceCurrency);
+      if (fiatSuffix) {
+        showedFiatEstimate = true;
+      }
       const attribution =
         priceInfo.sourceAttribution ||
         priceSourceAttribution(priceInfo.source);
@@ -185,6 +197,9 @@ function formatAlertMessage({
   }
   for (const line of attributions) {
     message += `ℹ️ ${line}\n`;
+  }
+  if (showedFiatEstimate) {
+    message += `ℹ️ ${FIAT_AT_CURRENT_NOTE}\n`;
   }
   return message;
 }
@@ -234,4 +249,5 @@ module.exports = {
   sendWithRetry,
   formatAlertMessage,
   deliverAlert,
+  FIAT_AT_CURRENT_NOTE,
 };
