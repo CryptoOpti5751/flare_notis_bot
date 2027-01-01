@@ -17,6 +17,11 @@ const {
   deliverAlert,
   isFatalTelegramChatError,
 } = require("./notify");
+const {
+  MERGED_ALERT_DEDUPE_KEY,
+  INTERNAL_TRANSFER_SUMMARY,
+  collapseInternalTransferAlerts,
+} = require("./internalTransferAlerts");
 const getPrice = require("./price");
 const { notifyAdmin, clearAdminCondition } = require("./adminAlert");
 const { isDryRun } = require("./util");
@@ -173,6 +178,13 @@ async function enrichAlert(alert, deps) {
     watchAddress: alert.watch.address,
     tokenTransfers: transfersWithRewards,
   });
+  if (alert.internalMerge) {
+    activity = {
+      ...activity,
+      category: "internal_wallet_transfer",
+      summary: INTERNAL_TRANSFER_SUMMARY,
+    };
+  }
   activity = await enrichFtsoClaimActivity(activity, { provider });
 
   const store = deps.store;
@@ -208,6 +220,7 @@ async function enrichAlert(alert, deps) {
     flrPriceInfo,
     currency,
     chatWatches,
+    internalWalletTransfer: Boolean(alert.internalMerge),
   });
   return { text, tx };
 }
@@ -248,13 +261,14 @@ async function processRange(deps) {
     }
     block = await hydrateBlockTransactions(block, call);
     const blockLogs = logs.filter((entry) => Number(entry.blockNumber) === blockNumber);
-    const alerts = alertsForBlock({
+    const rawAlerts = alertsForBlock({
       blockNumber,
       block,
       logs: blockLogs,
       internalItems,
       watches,
     });
+    const alerts = collapseInternalTransferAlerts(rawAlerts, watches);
     matched += alerts.length;
     for (const alert of alerts) {
       try {
@@ -272,7 +286,9 @@ async function processRange(deps) {
           send: deps.send,
           chatId: alert.watch.chatId,
           txHash: alert.txHash,
-          watchAddress: alert.watch.address,
+          watchAddress: alert.internalMerge
+            ? MERGED_ALERT_DEDUPE_KEY
+            : alert.watch.address,
           text: enriched.text,
           dryRun: deps.dryRun ?? isDryRun(),
           sleepFn: deps.sleep,
@@ -284,7 +300,9 @@ async function processRange(deps) {
         await store.abandonUnsentNotification(
           alert.watch.chatId,
           alert.txHash,
-          alert.watch.address
+          alert.internalMerge
+            ? MERGED_ALERT_DEDUPE_KEY
+            : alert.watch.address
         );
         log.error("alert skipped for unreachable telegram chat", {
           chatId: String(alert.watch.chatId),
