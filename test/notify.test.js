@@ -142,6 +142,9 @@ async function testUtcStampAndAlertShape() {
   assert.ok(text.includes("📅 Date: 11/14/2023 UTC"));
   assert.ok(text.includes("⏰ Time: 22:13:20 UTC"));
   assert.ok(text.includes("🪙 Received 2 FLR (~$1.00 USD)"));
+  const tokenIdx = text.indexOf("🪙 Received");
+  const txIdx = text.indexOf("🔗 Tx:");
+  assert.ok(tokenIdx >= 0 && txIdx > tokenIdx, "token lines precede tx hash");
   assert.ok(text.includes("ℹ️ Price data by Flare FTSO"));
   assert.ok(text.includes(FIAT_AT_CURRENT_NOTE));
   assert.ok(text.includes("📤 Send Address:"));

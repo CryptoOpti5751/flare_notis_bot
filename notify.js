@@ -135,30 +135,8 @@ function formatAlertMessage({
   message += "\n\n";
   message += `📅 Date: ${stamp.date}\n`;
   message += `⏰ Time: ${stamp.time}\n`;
-  for (const line of formatTxExplorerLines({ hash: tx.hash, activity })) {
-    message += `${line}\n`;
-  }
-  const byAddress = nicknameByAddress(chatWatches);
-  const feeWatch = internalWalletTransfer ? tx.from?.toLowerCase() : watch.address;
-  let feeLine = formatTxFeeLine({
-    tx,
-    receipt,
-    watchAddress: feeWatch,
-    flrPriceInfo,
-    currency: displayCurrency,
-  });
-  if (feeLine && internalWalletTransfer) {
-    const payerLabel = formatAddressLabel(tx.from, watch, byAddress);
-    feeLine = `${feeLine} (paid by ${payerLabel})`;
-  }
-  if (feeLine) {
-    message += `${feeLine}\n`;
-    if (feeLine.includes("(~")) {
-      showedFiatEstimate = true;
-    }
-  }
-  message += "\n";
 
+  const byAddress = nicknameByAddress(chatWatches);
   let usedRflrWflrEstimate = false;
   const attributions = new Set();
   for (const transfer of tokenTransfers) {
@@ -191,6 +169,29 @@ function formatAlertMessage({
     message += `📤 Send Address: ${sendDisplay}\n`;
     message += `📥 Receive Address: ${receiveDisplay}\n\n`;
   }
+
+  for (const line of formatTxExplorerLines({ hash: tx.hash, activity })) {
+    message += `${line}\n`;
+  }
+  const feeWatch = internalWalletTransfer ? tx.from?.toLowerCase() : watch.address;
+  let feeLine = formatTxFeeLine({
+    tx,
+    receipt,
+    watchAddress: feeWatch,
+    flrPriceInfo,
+    currency: displayCurrency,
+  });
+  if (feeLine && internalWalletTransfer) {
+    const payerLabel = formatAddressLabel(tx.from, watch, byAddress);
+    feeLine = `${feeLine} (paid by ${payerLabel})`;
+  }
+  if (feeLine) {
+    message += `${feeLine}\n`;
+    if (feeLine.includes("(~")) {
+      showedFiatEstimate = true;
+    }
+  }
+  message += "\n";
 
   if (usedRflrWflrEstimate) {
     message += `ℹ️ ${RFLR_PRICE_NOTE}\n`;

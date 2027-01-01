@@ -1,6 +1,5 @@
 const { formatFlrWei } = require("./crossChainDiff");
-const STAKE_TOOL =
-  "https://dev.flare.network/network/guides/using-flare-stake-tool";
+const { STAKE_TOOL, flarePortalLine } = require("./stakeLinks");
 
 function watchedLabel(watch) {
   if (watch.nickname) {
@@ -51,7 +50,7 @@ function formatCrossChainAlert({ event, watch, pAddress }) {
     message += `🔗 P-chain: ${pAddress}\n`;
   }
   message += `\n${body}\n\n`;
-  message += `ℹ️ Guide: ${STAKE_TOOL}`;
+  message += `ℹ️ Guide: ${STAKE_TOOL}\n${flarePortalLine()}`;
   return message;
 }
 
