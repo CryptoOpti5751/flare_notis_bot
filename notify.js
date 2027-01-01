@@ -113,6 +113,7 @@ function formatAlertMessage({
   flrPriceInfo,
   currency = DEFAULT_CURRENCY,
   chatWatches = [],
+  internalWalletTransfer = false,
 }) {
   const displayCurrency = normalizeCurrency(currency) || DEFAULT_CURRENCY;
   const stamp = formatUtcStamp(blockTimestamp);
@@ -131,24 +132,32 @@ function formatAlertMessage({
   for (const line of formatTxExplorerLines({ hash: tx.hash, activity })) {
     message += `${line}\n`;
   }
-  const feeLine = formatTxFeeLine({
+  const byAddress = nicknameByAddress(chatWatches);
+  const feeWatch = internalWalletTransfer ? tx.from?.toLowerCase() : watch.address;
+  let feeLine = formatTxFeeLine({
     tx,
     receipt,
-    watchAddress: watch.address,
+    watchAddress: feeWatch,
     flrPriceInfo,
     currency: displayCurrency,
   });
+  if (feeLine && internalWalletTransfer) {
+    const payerLabel = formatAddressLabel(tx.from, watch, byAddress);
+    feeLine = `${feeLine} (paid by ${payerLabel})`;
+  }
   if (feeLine) {
     message += `${feeLine}\n`;
   }
   message += "\n";
 
-  const byAddress = nicknameByAddress(chatWatches);
-
   let usedRflrWflrEstimate = false;
   const attributions = new Set();
   for (const transfer of tokenTransfers) {
-    const direction = transfer.to === watch.address.toLowerCase() ? "Received" : "Sent";
+    const direction = internalWalletTransfer
+      ? "Transferred"
+      : transfer.to === watch.address.toLowerCase()
+        ? "Received"
+        : "Sent";
     const sendDisplay = formatAddressLabel(transfer.from, watch, byAddress);
     const receiveDisplay = formatAddressLabel(transfer.to, watch, byAddress);
     const priceInfo = prices?.get(transfer) || null;
