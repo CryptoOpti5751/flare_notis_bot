@@ -114,15 +114,17 @@ Deploy checklist: boot checks C-chain `eth_chainId`; first run seeds cursor at h
 
 New Flare protocols are usually a small classifier plus a `flareRouters.json` entry and tests.
 
-## Contributing & security
+## Contributing
 
-Issues and pull requests are welcome but there is no guarantee that I will implement these requests and besides recognition as a contributor, please be aware that there will be no renumeration for such contributions.
+Issues and pull requests are welcome but there is no guarantee that I will implement these requests and besides recognition as a contributor, please be aware that there will be no remuneration for such contributions.
 
 For behavior changes, run `npm test` and mention which alert types you exercised. Large registry or classifier additions are easier to review with a focused test in `test/`.
 
-Feedback, comments and concerns are welcome, please contact me via [X](https://x.com/CryptoOpti5751), [Email](mailto:cryptooptimist2025@gmail.com) or [Telegram](https://t.me/CryptoOpti5751).
+## Security & contact details
 
-If any security issues are detected please do not disclose how to exploit them publically, let me know as soon as possible & I will work to resolve them.
+If any security issues are detected please do not disclose how to exploit them publicly, contact me as soon as possible & I will work to resolve them.
+
+Please contact me via: [X DM](https://x.com/CryptoOpti5751), [Email](mailto:cryptooptimist2025@gmail.com) or [Telegram DM](https://t.me/CryptoOpti5751).
 
 ## License
 
