@@ -44,6 +44,7 @@ const tests = [
   "crossChainDb.test.js",
   "stakeDiff.test.js",
   "stakingRewards.test.js",
+  "stakeLinks.test.js",
 ];
 
 for (const file of tests) {

@@ -1,8 +1,7 @@
 const { formatFlrWei } = require("./crossChainDiff");
 const { pChainTxUrl } = require("./explorerUrls");
 const { formatTxIdWithExplorerLink } = require("./txDisplay");
-const STAKE_TOOL =
-  "https://dev.flare.network/network/guides/using-flare-stake-tool";
+const { STAKE_TOOL, flarePortalLine } = require("./stakeLinks");
 
 function watchedLabel(watch) {
   if (watch.nickname) {
@@ -52,7 +51,7 @@ function formatStakeAlert({ event, watch, pAddress }) {
     }
   }
   message += `\n${body}\n\n`;
-  message += `ℹ️ Stake tool: ${STAKE_TOOL}`;
+  message += `ℹ️ Stake tool: ${STAKE_TOOL}\n${flarePortalLine()}`;
   return message;
 }
 
@@ -63,7 +62,7 @@ function formatValidatorRewardAlert({ watch, claimableWei }) {
   message += `👛 Wallet: ${wallet}\n`;
   message += `~${amount} FLR unclaimed **validator staking** rewards (not FSP / FTSO).\n`;
   message += "Claim via the Flare portal or stake tool.\n\n";
-  message += `ℹ️ ${STAKE_TOOL}`;
+  message += `ℹ️ ${STAKE_TOOL}\n${flarePortalLine()}`;
   return message;
 }
 
