@@ -170,9 +170,6 @@ function formatAlertMessage({
     message += `📥 Receive Address: ${receiveDisplay}\n\n`;
   }
 
-  for (const line of formatTxExplorerLines({ hash: tx.hash, activity })) {
-    message += `${line}\n`;
-  }
   const feeWatch = internalWalletTransfer ? tx.from?.toLowerCase() : watch.address;
   let feeLine = formatTxFeeLine({
     tx,
@@ -190,6 +187,13 @@ function formatAlertMessage({
     if (feeLine.includes("(~")) {
       showedFiatEstimate = true;
     }
+  }
+  for (const line of formatTxExplorerLines({
+    hash: tx.hash,
+    activity,
+    idLabel: "Tx hash",
+  })) {
+    message += `${line}\n`;
   }
   message += "\n";
 

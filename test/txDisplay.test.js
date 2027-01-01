@@ -4,7 +4,7 @@ const { formatTxExplorerLines } = require("../txDisplay");
 const HASH = "0x" + "ab".repeat(32);
 
 const lines = formatTxExplorerLines({ hash: HASH, activity: { summary: "test" } });
-assert.strictEqual(lines[0], `🔗 Tx: ${HASH}`);
+assert.strictEqual(lines[0], `🔗 Tx hash: ${HASH}`);
 assert.ok(lines[1].startsWith("🔍 See on block explorer: "));
 assert.ok(lines[1].includes(`https://flare-explorer.flare.network/tx/${HASH}`));
 
