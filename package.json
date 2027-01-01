@@ -11,7 +11,24 @@
     "type": "git",
     "url": "git+https://github.com/CryptoOpti5751/flare_notis_bot.git"
   },
-  "keywords": [],
+  "keywords": [
+    "blockchain",
+    "cryptocurrency",
+    "defi",
+    "evm",
+    "flare",
+    "flare-network",
+    "ftso",
+    "javascript",
+    "nodejs",
+    "notifications",
+    "open-source",
+    "self-hosted",
+    "sqlite",
+    "staking",
+    "telegram-bot",
+    "wallet"
+  ],
   "author": "",
   "license": "ISC",
   "bugs": {
