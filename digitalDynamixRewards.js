@@ -12,6 +12,8 @@ const DD_PROTOCOL = "Digital Dynamix";
 
 /** Observed on DD NFT reward hub claims (Flare mainnet). */
 const DD_NFT_REWARD_SELECTOR = "0xddd5e1b2";
+/** Observed on per-collection DD NFT reward claim contracts (e.g. Block Bonez). */
+const DD_COLLECTION_REWARD_SELECTOR = "0x379607f5";
 
 /** DD rewards hub: claimer, rewardPeriodId, collection (all indexed). */
 const DD_REWARD_CLAIMED_TOPIC =
@@ -26,6 +28,10 @@ const claimIface = new ethers.Interface([
   "function claim(uint256 rewardPeriodId, address collection)",
 ]);
 
+const collectionClaimIface = new ethers.Interface([
+  "function claim(uint256 rewardPeriodId)",
+]);
+
 function normalizeAddress(addr) {
   if (!addr) return null;
   return addr.toLowerCase();
@@ -37,6 +43,60 @@ function logIndexOf(log) {
 
 function isDdNftRewardsContract(address) {
   return normalizeAddress(address) === DD_NFT_REWARDS_CONTRACT;
+}
+
+function isDdCollectionRewardContract(tx) {
+  const meta = lookupDdContract(tx?.to);
+  if (!meta?.roles?.includes("dd_nft_reward_claim")) {
+    return null;
+  }
+  if (isDdNftRewardsContract(tx?.to)) {
+    return null;
+  }
+  return meta;
+}
+
+function resolveDdRewardTarget(tx) {
+  if (isDdNftRewardsContract(tx?.to)) {
+    return { kind: "hub" };
+  }
+  const collectionMeta = isDdCollectionRewardContract(tx);
+  if (collectionMeta) {
+    return { kind: "collection", meta: collectionMeta };
+  }
+  return null;
+}
+
+function parseCollectionRewardClaimFromCalldata(tx, watchAddress, contractMeta) {
+  const watch = normalizeAddress(watchAddress);
+  if (normalizeAddress(tx?.from) !== watch) {
+    return null;
+  }
+  if (getSelector(tx) !== DD_COLLECTION_REWARD_SELECTOR) {
+    return null;
+  }
+  try {
+    const parsed = collectionClaimIface.parseTransaction({
+      data: tx.data,
+      value: tx.value ?? 0n,
+    });
+    if (!parsed || parsed.name !== "claim") {
+      return null;
+    }
+    const collectionAddress = normalizeAddress(contractMeta?.ddRewardCollection);
+    const collectionMeta = collectionAddress
+      ? lookupDdContract(collectionAddress)
+      : null;
+    return {
+      collectionAddress: collectionAddress || normalizeAddress(tx?.to),
+      rewardPeriodId: BigInt(parsed.args.rewardPeriodId ?? 0),
+      meta: collectionMeta || contractMeta,
+      payoutText: null,
+      logIndex: null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function topicToAddress(topic) {
@@ -242,8 +302,22 @@ function resolveRewardClaims({ tx, receipt, watchAddress }) {
   if (fromReceipt.length) {
     return fromReceipt;
   }
-  const fromCalldata = parseRewardClaimFromCalldata(tx, watchAddress);
-  return fromCalldata ? [fromCalldata] : [];
+  const fromHubCalldata = parseRewardClaimFromCalldata(tx, watchAddress);
+  if (fromHubCalldata) {
+    return [fromHubCalldata];
+  }
+  const target = resolveDdRewardTarget(tx);
+  if (target?.kind === "collection") {
+    const fromCollection = parseCollectionRewardClaimFromCalldata(
+      tx,
+      watchAddress,
+      target.meta
+    );
+    if (fromCollection) {
+      return [fromCollection];
+    }
+  }
+  return [];
 }
 
 function rewardTransfers(tokenTransfers, watchAddress, contractAddress) {
@@ -302,26 +376,44 @@ function buildRewardDetail({ claims, tokenTransfers, watch, receipt }) {
 /**
  * @returns {{ category: string, summary: string, detail?: string, protocol?: string } | null}
  */
+function collectionRewardPayouts(tokenTransfers, watchAddress, rewardContract) {
+  const watch = normalizeAddress(watchAddress);
+  const sender = normalizeAddress(rewardContract);
+  if (!sender) {
+    return [];
+  }
+  return (tokenTransfers || []).filter(
+    (t) => normalizeAddress(t.from) === sender && normalizeAddress(t.to) === watch
+  );
+}
+
 function describeDigitalDynamixNftReward({
   tx,
   receipt,
   watchAddress,
   tokenTransfers,
 }) {
-  if (!isDdNftRewardsContract(tx?.to)) {
-    return null;
-  }
-
   const watch = normalizeAddress(watchAddress);
   const from = normalizeAddress(tx.from);
-  const viaContract = rewardTransfers(
+  const target = resolveDdRewardTarget(tx);
+  const claims = resolveRewardClaims({ tx, receipt, watchAddress });
+  const viaHub = rewardTransfers(
     tokenTransfers,
     watch,
     DD_NFT_REWARDS_CONTRACT
   );
-  const claims = resolveRewardClaims({ tx, receipt, watchAddress });
+  const viaCollection =
+    target?.kind === "collection"
+      ? collectionRewardPayouts(tokenTransfers, watch, tx?.to)
+      : [];
 
-  if (from !== watch && !viaContract.length && !claims.length) {
+  const watchInvolved =
+    from === watch || claims.length || viaHub.length || viaCollection.length;
+
+  if (!target && !claims.length && !viaHub.length) {
+    return null;
+  }
+  if (!watchInvolved) {
     return null;
   }
 
@@ -336,6 +428,7 @@ function describeDigitalDynamixNftReward({
 module.exports = {
   DD_NFT_REWARDS_CONTRACT,
   DD_NFT_REWARD_SELECTOR,
+  DD_COLLECTION_REWARD_SELECTOR,
   DD_REWARD_CLAIMED_TOPIC,
   SUMMARY,
   isDdNftRewardsContract,

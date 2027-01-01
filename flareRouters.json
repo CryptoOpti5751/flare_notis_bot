@@ -381,6 +381,12 @@
       "protocol": "Digital Dynamix",
       "roles": ["dd_nft_reward_claim"]
     },
+    "0xa1167e01d75ab68f07ebce19ba49b9398bbe7488": {
+      "name": "Block Bonez NFT rewards",
+      "protocol": "Digital Dynamix",
+      "roles": ["dd_nft_reward_claim"],
+      "ddRewardCollection": "0xd1ef6460d9d06a4ce74d9800b1bc11ade822b349"
+    },
 
     "0xcb35b91a9f9b43d692537ccc528ebffc885603e8": {
       "name": "HP/Mana Player NFT rewards",
