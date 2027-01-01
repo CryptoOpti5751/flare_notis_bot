@@ -98,6 +98,7 @@ const METHOD_SELECTORS = {
   "0x3b4aeab4": "Digital Dynamix base NFT mint",
   "0xe27a92c7": "Digital Dynamix NFT fuse",
   "0xddd5e1b2": "Digital Dynamix NFT reward claim",
+  "0x379607f5": "Digital Dynamix NFT reward claim (collection hub)",
   "0x5111530b": "HP/Mana Player NFT rewards claim",
   "0xd0e30db0": "Wrap FLR into WFLR (deposit)",
   "0x2e1a7d4d": "Unwrap wFLR into FLR (withdraw)",

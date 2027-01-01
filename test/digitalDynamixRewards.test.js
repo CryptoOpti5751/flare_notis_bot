@@ -225,4 +225,37 @@ function hubClaimLog({ logIndex, collectionAddress, tokenIdHex, data }) {
   assert.ok(detail.includes("\n"));
 }
 
+{
+  const BLOCK_BONEZ_REWARDS = "0xa1167e01d75ab68f07ebce19ba49b9398bbe7488";
+  const DYNMX_AMOUNT = "37.14170022014120975";
+  const period = 202701;
+  const calldata =
+    "0x379607f5" +
+    period.toString(16).padStart(64, "0");
+  const tx = {
+    from: WATCH,
+    to: BLOCK_BONEZ_REWARDS,
+    data: calldata,
+    value: 0n,
+  };
+  const tokenTransfers = [
+    {
+      symbol: "DYNMX",
+      amount: DYNMX_AMOUNT,
+      from: BLOCK_BONEZ_REWARDS,
+      to: WATCH,
+      contract: DYNMX,
+    },
+  ];
+  const result = describeDigitalDynamixNftReward({
+    tx,
+    receipt: { logs: [] },
+    watchAddress: WATCH,
+    tokenTransfers,
+  });
+  assert.strictEqual(result?.summary, SUMMARY);
+  assert.match(result.detail, /Block Bonez/i);
+  assert.match(result.detail, /reward period 202701/);
+}
+
 console.log("All digitalDynamixRewards tests passed.");
