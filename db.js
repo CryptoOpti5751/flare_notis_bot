@@ -112,6 +112,32 @@ async function migrate(db) {
     );
   }
 
+  const notifiedColumns = await all(db, "PRAGMA table_info(notified_transactions)");
+  if (!notifiedColumns.some((column) => column.name === "watchAddress")) {
+    await run(
+      db,
+      "ALTER TABLE notified_transactions ADD COLUMN watchAddress TEXT NOT NULL DEFAULT ''"
+    );
+    await run(
+      db,
+      `CREATE TABLE notified_transactions_v2 (
+        chatId TEXT,
+        txHash TEXT,
+        watchAddress TEXT NOT NULL DEFAULT '',
+        notifiedAt INTEGER,
+        sent INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(chatId, txHash, watchAddress)
+      )`
+    );
+    await run(
+      db,
+      `INSERT INTO notified_transactions_v2 (chatId, txHash, watchAddress, notifiedAt, sent)
+       SELECT chatId, txHash, '', notifiedAt, sent FROM notified_transactions`
+    );
+    await run(db, "DROP TABLE notified_transactions");
+    await run(db, "ALTER TABLE notified_transactions_v2 RENAME TO notified_transactions");
+  }
+
   await normalizeWatchersTable(db);
 }
 
@@ -413,13 +439,14 @@ function createApi(db) {
      * Reserve a notification. Already-sent rows return false.
      * An unsent claim is reclaimed so a failed send can be retried.
      */
-    async claimNotification(chatId, txHash) {
+    async claimNotification(chatId, txHash, watchAddress = "") {
       const chat = String(chatId);
       const hash = String(txHash).toLowerCase();
+      const watch = String(watchAddress || "").toLowerCase();
       const existing = await get(
         db,
-        "SELECT sent FROM notified_transactions WHERE chatId = ? AND txHash = ?",
-        [chat, hash]
+        "SELECT sent FROM notified_transactions WHERE chatId = ? AND txHash = ? AND watchAddress = ?",
+        [chat, hash, watch]
       );
       if (existing && Number(existing.sent) === 1) {
         return false;
@@ -427,16 +454,16 @@ function createApi(db) {
       if (existing) {
         await run(
           db,
-          "UPDATE notified_transactions SET notifiedAt = ? WHERE chatId = ? AND txHash = ?",
-          [Date.now(), chat, hash]
+          "UPDATE notified_transactions SET notifiedAt = ? WHERE chatId = ? AND txHash = ? AND watchAddress = ?",
+          [Date.now(), chat, hash, watch]
         );
         return true;
       }
       try {
         const result = await run(
           db,
-          "INSERT INTO notified_transactions (chatId, txHash, notifiedAt, sent) VALUES (?, ?, ?, 0)",
-          [chat, hash, Date.now()]
+          "INSERT INTO notified_transactions (chatId, txHash, watchAddress, notifiedAt, sent) VALUES (?, ?, ?, ?, 0)",
+          [chat, hash, watch, Date.now()]
         );
         return result.changes === 1;
       } catch (err) {
@@ -447,20 +474,25 @@ function createApi(db) {
       }
     },
 
-    async abandonUnsentNotification(chatId, txHash) {
+    async abandonUnsentNotification(chatId, txHash, watchAddress = "") {
       const result = await run(
         db,
-        "DELETE FROM notified_transactions WHERE chatId = ? AND txHash = ? AND sent = 0",
-        [String(chatId), String(txHash).toLowerCase()]
+        "DELETE FROM notified_transactions WHERE chatId = ? AND txHash = ? AND watchAddress = ? AND sent = 0",
+        [String(chatId), String(txHash).toLowerCase(), String(watchAddress || "").toLowerCase()]
       );
       return result.changes > 0;
     },
 
-    async markNotificationSent(chatId, txHash) {
+    async markNotificationSent(chatId, txHash, watchAddress = "") {
       const result = await run(
         db,
-        "UPDATE notified_transactions SET sent = 1, notifiedAt = ? WHERE chatId = ? AND txHash = ?",
-        [Date.now(), String(chatId), String(txHash).toLowerCase()]
+        "UPDATE notified_transactions SET sent = 1, notifiedAt = ? WHERE chatId = ? AND txHash = ? AND watchAddress = ?",
+        [
+          Date.now(),
+          String(chatId),
+          String(txHash).toLowerCase(),
+          String(watchAddress || "").toLowerCase(),
+        ]
       );
       if (result.changes === 1) {
         await bumpCounter("alerts", 1);

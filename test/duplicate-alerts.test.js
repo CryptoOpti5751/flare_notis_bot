@@ -53,15 +53,21 @@ async function testPollOverlapGuard() {
 async function testClaimThenMarkDedupes() {
   const store = await openStore(":memory:");
   const txHash = "0xabc123";
+  const watchA = "0x" + "aa".repeat(20);
+  const watchB = "0x" + "bb".repeat(20);
 
-  assert.strictEqual(await store.claimNotification("chat-1", txHash), true);
-  assert.strictEqual(await store.claimNotification("chat-1", txHash), true);
-  assert.strictEqual(await store.markNotificationSent("chat-1", txHash), true);
-  assert.strictEqual(await store.claimNotification("chat-1", txHash), false);
-  assert.strictEqual(await store.claimNotification("chat-2", txHash), true);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash, watchA), true);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash, watchA), true);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash, watchB), true);
+  assert.strictEqual(await store.markNotificationSent("chat-1", txHash, watchA), true);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash, watchA), false);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash, watchB), true);
+  assert.strictEqual(await store.markNotificationSent("chat-1", txHash, watchB), true);
+  assert.strictEqual(await store.claimNotification("chat-1", txHash, watchB), false);
+  assert.strictEqual(await store.claimNotification("chat-2", txHash, watchA), true);
 
   const stats = await store.getReportStats();
-  assert.strictEqual(stats.alerts, 1);
+  assert.strictEqual(stats.alerts, 2);
   assert.ok(stats.lastAlertAt);
   await store.close();
 }

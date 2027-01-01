@@ -51,6 +51,29 @@ function isRetryableSendError(err) {
   );
 }
 
+function nicknameByAddress(chatWatches) {
+  const map = new Map();
+  for (const entry of chatWatches || []) {
+    const addr = entry.address?.toLowerCase();
+    if (addr) {
+      map.set(addr, entry);
+    }
+  }
+  return map;
+}
+
+function formatAddressLabel(address, watch, byAddress) {
+  const lower = String(address).toLowerCase();
+  if (watch?.nickname && lower === watch.address?.toLowerCase()) {
+    return `${watch.nickname} (${watch.address})`;
+  }
+  const meta = byAddress.get(lower);
+  if (meta?.nickname) {
+    return `${meta.nickname} (${meta.address})`;
+  }
+  return address;
+}
+
 async function sendWithRetry(send, options = {}) {
   const maxAttempts = options.maxAttempts ?? 4;
   const sleepFn = options.sleep || sleep;
@@ -89,6 +112,7 @@ function formatAlertMessage({
   prices,
   flrPriceInfo,
   currency = DEFAULT_CURRENCY,
+  chatWatches = [],
 }) {
   const displayCurrency = normalizeCurrency(currency) || DEFAULT_CURRENCY;
   const stamp = formatUtcStamp(blockTimestamp);
@@ -119,18 +143,14 @@ function formatAlertMessage({
   }
   message += "\n";
 
-  const watchedDisplay = watch.nickname
-    ? `${watch.nickname} (${watch.address})`
-    : watch.address;
+  const byAddress = nicknameByAddress(chatWatches);
 
   let usedRflrWflrEstimate = false;
   const attributions = new Set();
   for (const transfer of tokenTransfers) {
     const direction = transfer.to === watch.address.toLowerCase() ? "Received" : "Sent";
-    const sendDisplay =
-      transfer.from === watch.address.toLowerCase() ? watchedDisplay : transfer.from;
-    const receiveDisplay =
-      transfer.to === watch.address.toLowerCase() ? watchedDisplay : transfer.to;
+    const sendDisplay = formatAddressLabel(transfer.from, watch, byAddress);
+    const receiveDisplay = formatAddressLabel(transfer.to, watch, byAddress);
     const priceInfo = prices?.get(transfer) || null;
     let fiatSuffix = "";
     if (priceInfo?.price) {
@@ -169,11 +189,12 @@ async function deliverAlert({
   send,
   chatId,
   txHash,
+  watchAddress,
   text,
   dryRun = isDryRun(),
   sleepFn,
 }) {
-  const claimed = await store.claimNotification(chatId, txHash);
+  const claimed = await store.claimNotification(chatId, txHash, watchAddress || "");
   if (!claimed) {
     return { status: "duplicate" };
   }
@@ -183,7 +204,7 @@ async function deliverAlert({
     } else {
       await sendWithRetry(() => send(chatId, text), { sleep: sleepFn });
     }
-    await store.markNotificationSent(chatId, txHash);
+    await store.markNotificationSent(chatId, txHash, watchAddress || "");
     return { status: dryRun ? "dry_run" : "sent" };
   } catch (err) {
     log.error("alert send failed; leaving notification unsent", {
