@@ -6,6 +6,7 @@ const { describeHpManaWflrReward } = require("./hpManaRewards");
 const { describeFlareForwardBondReward } = require("./flareForwardBondRewards");
 const { describeFlareSystemRewardClaim } = require("./flareSystemRewards");
 const { describeFAssetActivity } = require("./fassetsDescribe");
+const { describeFlareCatFxrpReward } = require("./flareCatFxrpReward");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const RNAT_ADDRESS = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
@@ -195,6 +196,7 @@ const ROLE_RANK = {
   rflr_reward_claim: 16,
   hp_mana_reward_claim: 16,
   flareforward_bond_reward_claim: 16,
+  flarecat_fxrp_reward: 16,
   dd_nft_reward_claim: 16,
   fsp_reward_claim: 15,
   validator_staking_reward_claim: 15,
@@ -647,6 +649,14 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   });
   if (flareSystemReward) {
     return flareSystemReward;
+  }
+
+  const flareCatFxrp = describeFlareCatFxrpReward({
+    watchAddress: watch,
+    tokenTransfers,
+  });
+  if (flareCatFxrp) {
+    return flareCatFxrp;
   }
 
   const fassetActivity = describeFAssetActivity({
