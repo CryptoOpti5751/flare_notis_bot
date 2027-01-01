@@ -1,7 +1,6 @@
 # Flare alert notifications
-## Introduction and purpose
 
-Telegram bot for [Flare](https://flare.network/) mainnet (C & P chains): watch any wallet address & receive Telegram alerts for transactions involving it.
+Telegram bot for [Flare](https://flare.network/) mainnet: watch any C-Chain ('0x') wallet address & receive Telegram alerts for transactions involving it.
 
 Alerts include block time in **UTC**, a human-readable **activity** line, token legs, and a fiat estimate in your chosen currency (default **USD**, set with `/currency`) plus source attribution such as **Price data by Flare FTSO** or **Powered by CoinGecko API**. The bot **polls new blocks**; it is not a wallet and does not hold keys. **Not financial advice.**
 
@@ -61,7 +60,7 @@ Telegram shows these in the **/** menu (registered at startup via `setMyCommands
 
 | Command | What it does |
 | --- | --- |
-| `/start` | Onboarding steps when you have no watches yet; otherwise same as `/help` (full list + keyboards) |
+| `/start` |Welcome text, command list, keyboards otherwise same as `/help` (full list + keyboards) |
 | `/watch <address> [nickname]` | Track a wallet (`0x` address required); bare `/watch` prompts for input |
 | `/unwatch <address>` | Stop tracking it; bare `/unwatch` shows pick-a-wallet buttons |
 | `/list` | Wallets for this chat (nicknames escaped for Markdown) |
@@ -116,13 +115,15 @@ New Flare protocols are usually a small classifier plus a `flareRouters.json` en
 
 ## Contributing
 
-Issues and pull requests are welcome but there is no guarantee that I will implement these requests and besides recognition as a contributor, please be aware that there will be no remuneration for such contributions.
+Issues and pull requests on GitHub are welcome but there is no guarantee that I will implement these requests and besides recognition as a contributor, please be aware that there will be no remuneration for such contributions.
 
 For behavior changes, run `npm test` and mention which alert types you exercised. Large registry or classifier additions are easier to review with a focused test in `test/`.
 
+**Issues & pull requests are for bugs and features only, don't use them to report security vunerabilities (refer to the next section)**
+
 ## Security & contact details
 
-If any security issues are detected please do not disclose how to exploit them publicly, contact me as soon as possible & I will work to resolve them.
+If any security issues are detected please do not disclose how to exploit them publicly. Contact me as soon as possible & I will work to resolve them.
 
 Please contact me via: [X DM](https://x.com/CryptoOpti5751), [Email](mailto:cryptooptimist2025@gmail.com) or [Telegram DM](https://t.me/CryptoOpti5751).
 
