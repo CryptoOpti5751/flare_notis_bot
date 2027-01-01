@@ -5,6 +5,10 @@ const { enrichFtsoClaimActivity } = require("./ftsoProviders");
 const { augmentTokenTransfersWithFlareRewards } = require("./flareSystemRewards");
 const { formatTxExplorerLines, formatTxFeeLine } = require("./txDisplay");
 const { getDefaultStore } = require("./db");
+const { FLARECAT_FXRP_SENDER } = require("./flareCatFxrpReward");
+
+const ERC20_TRANSFER_TOPIC =
+  "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
 function isTxHash(value) {
   return /^0x[a-fA-F0-9]{64}$/.test(value);
@@ -14,16 +18,84 @@ function isAddress(value) {
   return /^0x[a-fA-F0-9]{40}$/.test(value);
 }
 
-function resolveWatchAddress(tx, explicitWatch, watches) {
+function topicToAddress(topic) {
+  if (!topic || topic.length < 66) {
+    return null;
+  }
+  return `0x${topic.slice(-40).toLowerCase()}`;
+}
+
+function watchedAddresses(watches) {
+  return (watches || [])
+    .map((w) => w.address?.toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Prefer a watched wallet that received/sent tokens in the tx over tx.from
+ * (e.g. FlareCat batch payouts where a relayer pays gas).
+ */
+function findWatchedInTransferLogs(receipt, watchAddrs) {
+  if (!receipt?.logs?.length || !watchAddrs.length) {
+    return null;
+  }
+  const watchSet = new Set(watchAddrs);
+  let flareCatRecipient = null;
+  let anyHit = null;
+
+  for (const log of receipt.logs) {
+    if (log.topics?.[0]?.toLowerCase() !== ERC20_TRANSFER_TOPIC) {
+      continue;
+    }
+    const from = topicToAddress(log.topics[1]);
+    const to = topicToAddress(log.topics[2]);
+    if (to && watchSet.has(to) && from === FLARECAT_FXRP_SENDER) {
+      flareCatRecipient = to;
+    }
+    if (to && watchSet.has(to)) {
+      anyHit = anyHit || to;
+    }
+    if (from && watchSet.has(from)) {
+      anyHit = anyHit || from;
+    }
+  }
+
+  return flareCatRecipient || anyHit;
+}
+
+function flareCatFxrpRecipients(receipt) {
+  const out = [];
+  if (!receipt?.logs?.length) {
+    return out;
+  }
+  for (const log of receipt.logs) {
+    if (log.topics?.[0]?.toLowerCase() !== ERC20_TRANSFER_TOPIC) {
+      continue;
+    }
+    const from = topicToAddress(log.topics[1]);
+    const to = topicToAddress(log.topics[2]);
+    if (from === FLARECAT_FXRP_SENDER && to) {
+      out.push(to);
+    }
+  }
+  return out;
+}
+
+function resolveWatchAddress(tx, explicitWatch, watches, receipt) {
   if (explicitWatch) {
     return explicitWatch.toLowerCase();
   }
 
   const from = tx.from?.toLowerCase();
   const to = tx.to?.toLowerCase();
+  const watchAddrs = watchedAddresses(watches);
 
-  for (const watch of watches) {
-    const addr = watch.address.toLowerCase();
+  const fromLogs = findWatchedInTransferLogs(receipt, watchAddrs);
+  if (fromLogs) {
+    return fromLogs;
+  }
+
+  for (const addr of watchAddrs) {
     if (addr === from || addr === to) {
       return addr;
     }
@@ -115,6 +187,21 @@ function formatDebugMessage({
   lines.push("");
   if (!tokenTransfers.length) {
     lines.push("🪙 Token movements: none matched for watch address");
+    if (
+      watchAddress?.toLowerCase() === tx.from?.toLowerCase() &&
+      tx.to?.toLowerCase() === FLARECAT_FXRP_SENDER
+    ) {
+      const recipients = flareCatFxrpRecipients(receipt);
+      if (recipients.length === 1) {
+        lines.push(
+          `💡 FlareCat paid FXRP to ${recipients[0]} — use /debugtx ${tx.hash} ${recipients[0]} for the recipient view`
+        );
+      } else if (recipients.length > 1) {
+        lines.push(
+          `💡 FlareCat batch: ${recipients.length} FXRP recipients — pass the wallet you care about as the second argument`
+        );
+      }
+    }
   } else {
     lines.push("🪙 Token movements:");
     for (const t of tokenTransfers) {
@@ -161,7 +248,7 @@ async function debugTransaction(txHash, options = {}) {
     throw new Error("Invalid watch address.");
   }
 
-  const watchAddress = resolveWatchAddress(tx, explicitWatch, watches);
+  const watchAddress = resolveWatchAddress(tx, explicitWatch, watches, receipt);
   let tokenTransfers = await collectTokenTransfers(
     provider,
     tx,
@@ -205,6 +292,7 @@ module.exports = {
   debugTransaction,
   formatDebugMessage,
   resolveWatchAddress,
+  findWatchedInTransferLogs,
   isTxHash,
   isAddress,
 };

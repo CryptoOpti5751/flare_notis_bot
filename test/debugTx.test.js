@@ -22,6 +22,30 @@ console.log("debugTx tests");
 }
 
 {
+  const { FLARECAT_FXRP_SENDER } = require("../flareCatFxrpReward");
+  const relayer = "0x896ad5612c25cd620120d57c27b93f3e69364204";
+  const recipient = "0x776e3cc00a9471bf071a8c798fdc0671c6e5ed37";
+  const transferTopic =
+    "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  const topicAddr = (a) =>
+    "0x000000000000000000000000" + a.slice(2).toLowerCase();
+  const receipt = {
+    logs: [
+      {
+        topics: [
+          transferTopic,
+          topicAddr(FLARECAT_FXRP_SENDER),
+          topicAddr(recipient),
+        ],
+      },
+    ],
+  };
+  const tx = { from: relayer, to: FLARECAT_FXRP_SENDER };
+  const watch = resolveWatchAddress(tx, null, [{ address: recipient }], receipt);
+  assert.strictEqual(watch, recipient);
+}
+
+{
   const tx = {
     from: "0xcccccccccccccccccccccccccccccccccccccccc",
     to: "0xdddddddddddddddddddddddddddddddddddddddd",
