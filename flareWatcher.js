@@ -193,6 +193,10 @@ async function enrichAlert(alert, deps) {
 
   const flrPriceInfo = await priceFn(null, true, currency);
   const timestamp = alert.timestamp ?? blockTimestamp(deps, alert.blockNumber);
+  const allWatches = deps.watches || [];
+  const chatWatches = allWatches.filter(
+    (w) => String(w.chatId) === String(alert.watch.chatId)
+  );
   const text = formatAlertMessage({
     activity,
     tokenTransfers: transfersWithRewards,
@@ -203,6 +207,7 @@ async function enrichAlert(alert, deps) {
     prices,
     flrPriceInfo,
     currency,
+    chatWatches,
   });
   return { text, tx };
 }
@@ -260,13 +265,14 @@ async function processRange(deps) {
               ? Number(block.timestamp)
               : Math.floor(Date.now() / 1000),
           },
-          { ...deps, provider }
+          { ...deps, provider, watches }
         );
         await deliverAlert({
           store,
           send: deps.send,
           chatId: alert.watch.chatId,
           txHash: alert.txHash,
+          watchAddress: alert.watch.address,
           text: enriched.text,
           dryRun: deps.dryRun ?? isDryRun(),
           sleepFn: deps.sleep,
@@ -275,7 +281,11 @@ async function processRange(deps) {
         if (!isFatalTelegramChatError(err)) {
           throw err;
         }
-        await store.abandonUnsentNotification(alert.watch.chatId, alert.txHash);
+        await store.abandonUnsentNotification(
+          alert.watch.chatId,
+          alert.txHash,
+          alert.watch.address
+        );
         log.error("alert skipped for unreachable telegram chat", {
           chatId: String(alert.watch.chatId),
           txHash: alert.txHash,

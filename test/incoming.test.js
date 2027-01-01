@@ -119,7 +119,7 @@ async function testProcessRangeSendsIncomingAlert() {
   assert.ok(sent[0].text.includes("📅 Date: 11/14/2023 UTC"));
   assert.ok(sent[0].text.includes("Main"));
   assert.strictEqual(await store.getLastProcessedBlock(), 42);
-  assert.strictEqual(await store.claimNotification("9", TX_HASH), false);
+  assert.strictEqual(await store.claimNotification("9", TX_HASH, WATCH), false);
   await store.close();
 }
 

@@ -146,6 +146,37 @@ async function testUtcStampAndAlertShape() {
   assert.ok(!text.includes("Fee paid"), "receiver should not show gas fee");
 }
 
+async function testCounterpartyNicknameInChat() {
+  const sender = "0x776e3cc00a9471bf071a8c798fdc0671c6e5ed37";
+  const receiver = "0x77e45b1034b32f05f60f0df9d7182633f1f621ee";
+  const transfer = {
+    symbol: "WETH",
+    amount: "0.01",
+    from: sender,
+    to: receiver,
+    contract: "0x1502fa4be69d526124d453619276faccab275d3d",
+  };
+  const text = formatAlertMessage({
+    activity: { summary: "Token transfer" },
+    tokenTransfers: [transfer],
+    watch: { address: receiver, nickname: "Main Trading Address" },
+    chatWatches: [
+      { address: sender, nickname: "OG Bifrost" },
+      { address: receiver, nickname: "Main Trading Address" },
+    ],
+    tx: { hash: "0x" + "22".repeat(32), from: sender, to: transfer.contract },
+    receipt: { gasUsed: 50_000n, effectiveGasPrice: 25n * 10n ** 9n },
+    blockTimestamp: 1_700_000_000,
+    prices: new Map([
+      [transfer, { price: 1615, currency: "usd", source: "coingecko" }],
+    ]),
+    currency: "usd",
+  });
+  assert.ok(text.includes("OG Bifrost"));
+  assert.ok(text.includes("Main Trading Address"));
+  assert.ok(!text.includes("Fee paid"), "receiver alert has no fee");
+}
+
 async function testAlertShowsFeeWhenSender() {
   const from = "0x" + "ee".repeat(20);
   const to = "0x" + "ff".repeat(20);
@@ -176,6 +207,7 @@ async function main() {
   await testFailedSendStaysUnsent();
   await testRetryAfterIsHonoured();
   await testUtcStampAndAlertShape();
+  await testCounterpartyNicknameInChat();
   await testAlertShowsFeeWhenSender();
   console.log("notify.test.js: all assertions passed");
 }
