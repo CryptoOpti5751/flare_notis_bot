@@ -7,7 +7,7 @@ const { describeFlareForwardBondReward } = require("./flareForwardBondRewards");
 const { describeFlareSystemRewardClaim } = require("./flareSystemRewards");
 const { describeFAssetActivity } = require("./fassetsDescribe");
 const { describeFlareCatFxrpReward } = require("./flareCatFxrpReward");
-const { describeWflrWrap } = require("./wflrWrap");
+const { describeWflrWrap, describeWflrUnwrap } = require("./wflrWrap");
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const RNAT_ADDRESS = "0x26d460c3cf931fb2014fa436a49e3af08619810e";
@@ -100,6 +100,7 @@ const METHOD_SELECTORS = {
   "0xddd5e1b2": "Digital Dynamix NFT reward claim",
   "0x5111530b": "HP/Mana Player NFT rewards claim",
   "0xd0e30db0": "Wrap FLR into WFLR (deposit)",
+  "0x2e1a7d4d": "Unwrap wFLR into FLR (withdraw)",
   "0x8e33aba5": "Claim FSP / delegation rewards",
   "0x15f253fb": "Auto-claim FSP rewards",
   "0xb2c12192": "Claim validator staking rewards",
@@ -200,6 +201,7 @@ const ROLE_RANK = {
   flareforward_bond_reward_claim: 16,
   flarecat_fxrp_reward: 16,
   wflr_wrap: 18,
+  wflr_unwrap: 18,
   dd_nft_reward_claim: 16,
   fsp_reward_claim: 15,
   validator_staking_reward_claim: 15,
@@ -796,6 +798,16 @@ function describeTransaction({ tx, receipt, watchAddress, tokenTransfers }) {
   });
   if (wflrWrap) {
     return wflrWrap;
+  }
+
+  const wflrUnwrap = describeWflrUnwrap({
+    tx,
+    selectors,
+    watchAddress: watch,
+    tokenTransfers,
+  });
+  if (wflrUnwrap) {
+    return wflrUnwrap;
   }
 
   if (flags.v2Swap || looksLikeSwap(sent, received) || hasSwapSelector) {
