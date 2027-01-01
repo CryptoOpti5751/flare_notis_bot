@@ -1,9 +1,10 @@
 const assert = require("assert");
 const { formatCrossChainAlert } = require("../crossChainMessages");
-const { formatStakeAlert } = require("../stakeMessages");
-const { FLARE_PORTAL_URL, FLARE_STAKE_TOOL_GUIDE_URL } = require("../stakeLinks");
+const { formatStakeAlert, formatValidatorRewardAlert } = require("../stakeMessages");
+const { FLARE_PORTAL_URL } = require("../stakeLinks");
 
 const watch = { address: "0x" + "11".repeat(20), nickname: "mine" };
+const GUIDE_HOST = "dev.flare.network/network/guides/using-flare-stake-tool";
 
 {
   const msg = formatCrossChainAlert({
@@ -11,8 +12,8 @@ const watch = { address: "0x" + "11".repeat(20), nickname: "mine" };
     watch,
     pAddress: "P-addr",
   });
-  assert.ok(msg.includes(FLARE_STAKE_TOOL_GUIDE_URL));
   assert.ok(msg.includes(FLARE_PORTAL_URL));
+  assert.ok(!msg.includes(GUIDE_HOST), "CLI guide link removed");
 }
 
 {
@@ -21,8 +22,17 @@ const watch = { address: "0x" + "11".repeat(20), nickname: "mine" };
     watch,
     pAddress: null,
   });
-  assert.ok(msg.includes(FLARE_STAKE_TOOL_GUIDE_URL));
   assert.ok(msg.includes(FLARE_PORTAL_URL));
+  assert.ok(!msg.includes(GUIDE_HOST));
+}
+
+{
+  const msg = formatValidatorRewardAlert({
+    watch,
+    claimableWei: 3_500_000_000_000_000_000n,
+  });
+  assert.ok(msg.includes(FLARE_PORTAL_URL));
+  assert.ok(!msg.includes(GUIDE_HOST));
 }
 
 console.log("stakeLinks.test.js: all assertions passed");

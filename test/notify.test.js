@@ -143,14 +143,18 @@ async function testUtcStampAndAlertShape() {
   assert.ok(text.includes("⏰ Time: 22:13:20 UTC"));
   assert.ok(text.includes("🪙 Received 2 FLR (~$1.00 USD)"));
   const tokenIdx = text.indexOf("🪙 Received");
-  const txIdx = text.indexOf("🔗 Tx:");
-  assert.ok(tokenIdx >= 0 && txIdx > tokenIdx, "token lines precede tx hash");
+  const txIdx = text.indexOf("🔗 Tx hash:");
+  assert.ok(tokenIdx >= 0 && txIdx > tokenIdx, "token lines precede tx hash block");
   assert.ok(text.includes("ℹ️ Price data by Flare FTSO"));
   assert.ok(text.includes(FIAT_AT_CURRENT_NOTE));
   assert.ok(text.includes("📤 Send Address:"));
   assert.ok(text.includes("📥 Receive Address: wallet_one"));
   const txHash = "0x" + "ab".repeat(32);
-  assert.ok(text.includes(`🔗 Tx: ${txHash}`));
+  assert.ok(text.includes(`🔗 Tx hash: ${txHash}`));
+  const feeIdx = text.indexOf("⛽ Fee paid:");
+  if (feeIdx >= 0) {
+    assert.ok(feeIdx < txIdx, "fee line precedes tx hash when both present");
+  }
   assert.ok(text.includes("See on block explorer:"));
   assert.ok(text.includes(`https://flare-explorer.flare.network/tx/${txHash}`));
   assert.ok(!text.includes("Fee paid"), "receiver should not show gas fee");

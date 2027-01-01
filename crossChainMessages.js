@@ -1,5 +1,5 @@
 const { formatFlrWei } = require("./crossChainDiff");
-const { STAKE_TOOL, flarePortalLine } = require("./stakeLinks");
+const { flarePortalLine, STAKE_TOOL } = require("./stakeLinks");
 
 function watchedLabel(watch) {
   if (watch.nickname) {
@@ -16,7 +16,7 @@ function formatCrossChainAlert({ event, watch, pAddress }) {
   switch (event.type) {
     case "P1":
       title = "Cross-chain: export from C-chain started";
-      body = `${amount} FLR left your C-chain balance and is waiting to be imported on P-chain.\nComplete the import step in the Flare portal or stake tool.`;
+      body = `${amount} FLR left your C-chain balance and is waiting to be imported on P-chain.\nComplete the import in the Flare portal.`;
       break;
     case "P2":
       title = "Cross-chain: import to P-chain completed";
@@ -50,7 +50,7 @@ function formatCrossChainAlert({ event, watch, pAddress }) {
     message += `🔗 P-chain: ${pAddress}\n`;
   }
   message += `\n${body}\n\n`;
-  message += `ℹ️ Guide: ${STAKE_TOOL}\n${flarePortalLine()}`;
+  message += flarePortalLine();
   return message;
 }
 

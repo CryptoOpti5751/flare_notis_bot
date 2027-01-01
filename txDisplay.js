@@ -16,7 +16,7 @@ function explorerLinkLabel(activity) {
   return "See on block explorer";
 }
 
-function formatTxIdWithExplorerLink({ txId, explorerUrl, idLabel = "Tx", linkLabel }) {
+function formatTxIdWithExplorerLink({ txId, explorerUrl, idLabel = "Tx hash", linkLabel }) {
   const id = String(txId || "").trim();
   if (!id) {
     return [];
@@ -29,7 +29,7 @@ function formatTxIdWithExplorerLink({ txId, explorerUrl, idLabel = "Tx", linkLab
   return lines;
 }
 
-function formatTxExplorerLines({ hash, activity, idLabel = "Tx" }) {
+function formatTxExplorerLines({ hash, activity, idLabel = "Tx hash" }) {
   const displayHash = normalizeTxHash(hash) || String(hash || "").trim();
   const url = primaryCChainTxExplorerUrl(hash, activity);
   return formatTxIdWithExplorerLink({
